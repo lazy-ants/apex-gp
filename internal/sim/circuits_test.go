@@ -57,7 +57,7 @@ func TestAutopilotLapsEveryCircuit(t *testing.T) {
 			r := NewRaceOn(c.Build(), 1, 1)
 			d := NewDriver(0.9)
 			r.Begin()
-			for i := 0; i < 60*200 && r.Phase() != PhaseFinished; i++ {
+			for i := 0; i < 60*300 && r.Phase() != PhaseFinished; i++ {
 				in := Controls{}
 				if r.Phase() == PhaseRacing {
 					in = d.Drive(r.Track, r.Car)
@@ -68,7 +68,7 @@ func TestAutopilotLapsEveryCircuit(t *testing.T) {
 			if r.Phase() != PhaseFinished || v.Best <= 0 {
 				t.Fatalf("%s: the autopilot did not finish a valid lap (phase %v, best %.1f)", c.ID, r.Phase(), v.Best)
 			}
-			if v.Best < 45 || v.Best > 125 {
+			if v.Best < 55 || v.Best > 190 {
 				t.Fatalf("%s: lap time %.1f s", c.ID, v.Best)
 			}
 			t.Logf("%s: %.0f m in %.1f s", c.ID, r.Track.Length, v.Best)

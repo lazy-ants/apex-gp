@@ -2,10 +2,13 @@ package sim
 
 import (
 	"math"
+	"reflect"
 	"testing"
 )
 
-func newTestCar() *Car { return NewCar(DefaultParams(), Vec{}, 0) }
+// The long-standing physics tests run the open-wheel car, the extreme the model
+// has to hold at; the sports coupe that the game uses has its own tests in gt_test.go.
+func newTestCar() *Car { return NewCar(OpenWheelParams(), Vec{}, 0) }
 
 func run(c *Car, secs float64, in Controls, surf Surface) {
 	for t := 0.0; t < secs; t += 1.0 / 60 {
@@ -107,7 +110,7 @@ func TestDownforceMakesAFastCornerPossible(t *testing.T) {
 }
 
 func TestSteeringAtSpeedIsGentlerThanAtAWalk(t *testing.T) {
-	p := DefaultParams()
+	p := OpenWheelParams()
 	if p.steerLimit(5) < 0.3 || p.steerLimit(90) > 0.14 || p.steerLimit(90) < 0.05 {
 		t.Fatalf("steering limits look wrong: %.3f at 5 m/s, %.3f at 90 m/s", p.steerLimit(5), p.steerLimit(90))
 	}
@@ -206,7 +209,7 @@ func TestSimulationIsDeterministic(t *testing.T) {
 		a.Step(1.0/60, in, OnTrack)
 		b.Step(1.0/60, in, OnTrack)
 	}
-	if *a != *b {
+	if !reflect.DeepEqual(a, b) {
 		t.Fatalf("two runs with the same inputs differ")
 	}
 }
@@ -227,7 +230,7 @@ func TestStepSizeBarelyChangesTheOutcome(t *testing.T) {
 
 func TestBarrierStopsTheCar(t *testing.T) {
 	tr := NewCircuit()
-	c := NewCar(DefaultParams(), tr.Pts[40], math.Atan2(tr.Tan[40].Y, tr.Tan[40].X)+0.6)
+	c := NewCar(OpenWheelParams(), tr.Pts[40], math.Atan2(tr.Tan[40].Y, tr.Tan[40].X)+0.6)
 	c.Vx = 60
 	hit := 0.0
 	for i := 0; i < 600; i++ {

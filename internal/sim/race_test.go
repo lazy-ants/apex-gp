@@ -99,16 +99,16 @@ func TestAJumpStartCostsFiveSeconds(t *testing.T) {
 
 func TestADriverCompletesLapsInARealisticTime(t *testing.T) {
 	r := startRace(t, 3)
-	events := driveRace(r, NewDriver(0.92), 400)
+	events := driveRace(r, NewDriver(0.92), 500)
 	if r.Phase() != PhaseFinished {
-		t.Fatalf("three laps were not finished in 400 s, lap %d", r.lap)
+		t.Fatalf("three laps were not finished in 500 s, lap %d", r.lap)
 	}
 	if len(r.lapTimes) != 3 {
 		t.Fatalf("got %d lap times", len(r.lapTimes))
 	}
 	for i, lt := range r.lapTimes {
-		if lt < 50 || lt > 110 {
-			t.Fatalf("lap %d took %.1f s, a lap here is 50 to 110 s", i+1, lt)
+		if lt < 70 || lt > 135 {
+			t.Fatalf("lap %d took %.1f s, a lap here is 70 to 135 s", i+1, lt)
 		}
 	}
 	if r.lapTimes[0] <= r.lapTimes[1] {

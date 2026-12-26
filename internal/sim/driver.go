@@ -50,7 +50,7 @@ func (d *Driver) Drive(tr *Track, c *Car) Controls {
 	default:
 		thr = clamp((target-v)/3+0.15, 0, 1)
 	}
-	return Controls{Steer: steer, Throttle: thr, Brake: brk, DRS: math.Abs(steer) < 0.05 && target > 90}
+	return Controls{Steer: steer, Throttle: thr, Brake: brk, DRS: c.P.HasDRS && math.Abs(steer) < 0.05 && target > 90}
 }
 
 // speedPlan gives the target speed at every point: the speed each bend allows,
@@ -58,10 +58,13 @@ func (d *Driver) Drive(tr *Track, c *Car) Controls {
 func (d *Driver) speedPlan(tr *Track, p Params, wear float64) []float64 {
 	n := len(tr.Pts)
 	grip := p.Mu * (1 - 0.25*wear) * d.Skill
+	if p.PlanGrip > 0 {
+		grip *= p.PlanGrip
+	}
 	plan := make([]float64, n)
 	for i, k := range tr.Kappa {
 		k = math.Abs(k)
-		v := 97.0
+		v := p.TopSpeed
 		if room := k - grip*p.Down/p.Mass; room > 1e-6 {
 			v = math.Min(v, math.Sqrt(grip*gravity/room))
 		}
@@ -70,7 +73,10 @@ func (d *Driver) speedPlan(tr *Track, p Params, wear float64) []float64 {
 	for pass := 0; pass < 2; pass++ { // twice round, so the line itself is no special place
 		for i := n - 1; i >= 0; i-- {
 			next := plan[(i+1)%n]
-			plan[i] = math.Min(plan[i], math.Sqrt(next*next+2*brakeDecel*d.Skill*tr.Step))
+			// A tyre that is already cornering has less grip left for braking.
+			lat := next * next * math.Abs(tr.Kappa[i])
+			share := math.Sqrt(math.Max(1-(lat/(grip*gravity))*(lat/(grip*gravity)), 0.15))
+			plan[i] = math.Min(plan[i], math.Sqrt(next*next+2*p.BrakeDecel*d.Skill*share*tr.Step))
 		}
 	}
 	return plan
@@ -86,7 +92,3 @@ func (d *Driver) planAt(tr *Track, s float64) float64 {
 	f := x - float64(i)
 	return d.plan[i%n]*(1-f) + d.plan[(i+1)%n]*f
 }
-
-// brakeDecel is what a driver can count on when planning a braking zone,
-// m/s^2. The real car does better at speed, so this is on the safe side.
-const brakeDecel = 34

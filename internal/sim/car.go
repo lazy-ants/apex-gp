@@ -2,29 +2,55 @@ package sim
 
 import "math"
 
-// Params describes one car. The numbers are those of a modern open-wheel car,
-// rounded: about 800 kg, 750 kW, and downforce that grows with the square of
-// the speed.
+// Params describes one car. The numbers are those of a modern mid-engined
+// sports coupe on road-legal sport tyres, rounded: about 1500 kg, 350 kW, a
+// six-speed gearbox and a little downforce from a small rear wing.
 type Params struct {
-	Mass       float64 // kg, driver included
-	Iz         float64 // yaw inertia, kg m^2
-	A, B       float64 // centre of gravity to the front and rear axle, m
-	CgHeight   float64 // m, sets how much weight shifts under braking
-	Cf, Cr     float64 // cornering stiffness of the front and rear axle, N/rad
-	Mu         float64 // tyre grip on dry tarmac
-	Power      float64 // W
-	Drag       float64 // 0.5 * rho * Cd * A
-	Down       float64 // 0.5 * rho * Cl * A
-	FrontShare float64 // part of the downforce that loads the front axle
-	BrakeBias  float64 // part of the braking done by the front axle
-	DragDRS    float64 // drag with the rear wing flap open, as a fraction
-	DownDRS    float64 // downforce with the flap open, as a fraction
-	RollRes    float64 // N per m/s
+	Name        string
+	TopSpeed    float64   // m/s, where the gearbox runs out of ratios
+	ShiftSpeeds []float64 // speed in m/s at which each gear changes up
+	RPMLow      float64   // revs just after an upshift
+	RPMHigh     float64   // the limiter
+	WearRate    float64   // how fast the tyres wear
+	YawDamp     float64   // N m s, stands in for what a bicycle model leaves out
+	BrakeDecel  float64   // m/s^2 a driver can plan braking zones with
+	PlanGrip    float64   // the share of Mu a driver can count on in a corner (0 means all of it)
+	HasDRS      bool      // an adjustable rear wing
+	Mass        float64   // kg, driver included
+	Iz          float64   // yaw inertia, kg m^2
+	A, B        float64   // centre of gravity to the front and rear axle, m
+	CgHeight    float64   // m, sets how much weight shifts under braking
+	Cf, Cr      float64   // cornering stiffness of the front and rear axle, N/rad
+	Mu          float64   // tyre grip on dry tarmac
+	Power       float64   // W
+	Drag        float64   // 0.5 * rho * Cd * A
+	Down        float64   // 0.5 * rho * Cl * A
+	FrontShare  float64   // part of the downforce that loads the front axle
+	BrakeBias   float64   // part of the braking done by the front axle
+	DragDRS     float64   // drag with the rear wing flap open, as a fraction
+	DownDRS     float64   // downforce with the flap open, as a fraction
+	RollRes     float64   // N per m/s
 }
 
 // DefaultParams is the car everybody drives.
 func DefaultParams() Params {
 	return Params{
+		Name: "Sports coupe", TopSpeed: 88, ShiftSpeeds: []float64{19, 32, 46, 60, 75},
+		RPMLow: 3600, RPMHigh: 7600, WearRate: 2.5e-8, YawDamp: 7000, BrakeDecel: 6.5, PlanGrip: 0.7,
+		Mass: 1500, Iz: 2800, A: 1.3, B: 1.4, CgHeight: 0.5,
+		Cf: 110000, Cr: 135000, Mu: 1.3, Power: 400e3,
+		Drag: 0.5, Down: 0.18, FrontShare: 0.4, BrakeBias: 0.62,
+		DragDRS: 1, DownDRS: 1, RollRes: 12,
+	}
+}
+
+// OpenWheelParams is a modern open-wheel racing car: about 800 kg, 750 kW and
+// downforce that makes it faster in a corner than any road car. It is not in
+// the menu; the tests use it to check that the model also holds at that extreme.
+func OpenWheelParams() Params {
+	return Params{
+		Name: "Open-wheel", TopSpeed: 97, ShiftSpeeds: []float64{24, 40, 53, 64, 73, 80, 86},
+		RPMLow: 6000, RPMHigh: 12500, WearRate: 5e-8, YawDamp: 3000, BrakeDecel: 34, HasDRS: true,
 		Mass: 800, Iz: 1100, A: 2.0, B: 1.6, CgHeight: 0.3,
 		Cf: 140000, Cr: 240000, Mu: 2.0, Power: 750e3,
 		Drag: 0.72, Down: 2.3, FrontShare: 0.38, BrakeBias: 0.58,
@@ -91,27 +117,27 @@ func NewCar(p Params, pos Vec, heading float64) *Car {
 // Speed is the speed over the ground in m/s.
 func (c *Car) Speed() float64 { return math.Hypot(c.Vx, c.Vy) }
 
-var shiftSpeeds = [...]float64{24, 40, 53, 64, 73, 80, 86}
-
 func (c *Car) updateGearbox() {
+	sp := c.P.ShiftSpeeds
+	top := len(sp) + 1
 	v := c.Vx
-	for c.Gear < 8 && v > shiftSpeeds[c.Gear-1] {
+	for c.Gear < top && v > sp[c.Gear-1] {
 		c.Gear++
 	}
-	for c.Gear > 1 && v < shiftSpeeds[c.Gear-2]*0.86 {
+	for c.Gear > 1 && v < sp[c.Gear-2]*0.86 {
 		c.Gear--
 	}
-	hi := 97.0
-	if c.Gear < 8 {
-		hi = shiftSpeeds[c.Gear-1]
+	hi := c.P.TopSpeed
+	if c.Gear < top {
+		hi = sp[c.Gear-1]
 	}
 	lo := 0.0
 	if c.Gear > 1 {
-		lo = shiftSpeeds[c.Gear-2] * 0.8
+		lo = sp[c.Gear-2] * 0.8
 	}
-	c.RPM = 6000 + 6500*clamp((v-lo)/(hi-lo), 0, 1)
+	c.RPM = c.P.RPMLow + (c.P.RPMHigh-c.P.RPMLow)*clamp((v-lo)/(hi-lo), 0, 1)
 	if v < 3 {
-		c.RPM = 4000 + 2000*c.Throttle
+		c.RPM = c.P.RPMLow*0.65 + c.P.RPMLow*0.35*c.Throttle
 	}
 }
 
@@ -144,7 +170,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	c.Brake = moveToward(c.Brake, clamp(in.Brake, 0, 1), 6*dt)
 	v := math.Max(c.Vx, 0)
 	c.Delta = c.Steer * p.steerLimit(v)
-	c.DRSOpen = in.DRS && math.Abs(c.Steer) < 0.15 && c.Brake < 0.05 && c.Throttle > 0.9 && c.Vx > 40
+	c.DRSOpen = p.HasDRS && in.DRS && math.Abs(c.Steer) < 0.15 && c.Brake < 0.05 && c.Throttle > 0.9 && c.Vx > 40
 
 	grip := p.Mu * (1 - 0.25*c.Wear)
 	c.Tyre = 1 - 0.25*c.Wear
@@ -177,7 +203,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	if c.Vx < -1 {
 		drive = 0
 	}
-	if c.Vx > 97 { // rev limiter and top gear
+	if c.Vx > p.TopSpeed { // rev limiter and top gear
 		drive = 0
 	}
 	if c.Assist { // traction control keeps some grip for cornering
@@ -235,7 +261,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 		fx += resist
 	}
 	// A little yaw damping stands in for the many effects a bicycle model leaves out.
-	mz -= 3000 * c.Yaw
+	mz -= p.YawDamp * c.Yaw
 
 	ax := fx/p.Mass + c.Yaw*c.Vy
 	ay := fy/p.Mass - c.Yaw*c.Vx
@@ -259,7 +285,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	c.Pos = c.Pos.Add(fwd.Scale(c.Vx * dt)).Add(fwd.Left().Scale(c.Vy * dt))
 
 	// Tyres wear with the energy lost to sliding.
-	c.Wear = math.Min(1, c.Wear+5e-8*(math.Abs(af*fyF)+math.Abs(ar*fyR))*math.Abs(c.Vx)*dt+2e-9*(c.Lock+c.WheelSpin)*c.Speed()*dt*1000)
+	c.Wear = math.Min(1, c.Wear+p.WearRate*(math.Abs(af*fyF)+math.Abs(ar*fyR))*math.Abs(c.Vx)*dt+p.WearRate*0.04*(c.Lock+c.WheelSpin)*c.Speed()*dt*1000)
 	c.updateGearbox()
 }
 
