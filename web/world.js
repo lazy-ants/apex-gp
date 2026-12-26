@@ -73,6 +73,11 @@ export class World {
       return { x: dx / l, y: dy / l };
     });
     this.S = this.pts.map((_, i) => i * tv.step);
+    // Where the circuit sits: the scenery is laid out around its bounding box, so
+    // every circuit gets its own forest, ground and ring of hills.
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const p of this.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    this.bounds = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, r: Math.hypot(x1 - x0, y1 - y0) / 2 };
     this.sky = null;
     this.buildTextures();
     this.buildGround();
@@ -206,7 +211,7 @@ export class World {
   buildGround() {
     const t = this.texGrass; t.repeat.set(120, 120); this.normGrass.repeat.set(900, 900);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ map: t, normalMap: this.normGrass, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 1 }));
-    m.rotation.x = -Math.PI / 2; m.position.set(300, -0.06, -200); m.receiveShadow = true;
+    m.rotation.x = -Math.PI / 2; m.position.set(this.bounds.cx, -0.06, -this.bounds.cy); m.receiveShadow = true;
     this.ground = m; this.scene.add(m);
     this.groundMat = m.material;
   }
@@ -363,30 +368,39 @@ export class World {
 
   buildTrees() {
     const r = rng(11);
-    const n = this.pts.length, wall = this.tv.wall;
-    const spots = [];
-    let tries = 0;
-    while (spots.length < 900 && tries++ < 12000) {
-      const x = -700 + r() * 1900, y = -500 + r() * 1300;
-      let best = 1e9;
-      for (let i = 0; i < n; i += 2) { const d = Math.hypot(this.pts[i].x - x, this.pts[i].y - y); if (d < best) best = d; if (best < wall + 14) break; }
-      if (best > wall + 14) spots.push([x, y, 0.7 + r() * 0.9, r()]);
+    const n = this.pts.length, wall = this.tv.wall, clear = wall + 14;
+    // Trees are scattered around the road, thick near it and thinning out.
+    const pines = [], broad = [];
+    for (let tries = 0; pines.length + broad.length < 2400 && tries < 14000; tries++) {
+      const base = this.pts[(r() * n) | 0], a = r() * Math.PI * 2, d = clear + Math.pow(r(), 1.8) * 520;
+      const x = base.x + Math.cos(a) * d, y = base.y + Math.sin(a) * d;
+      let ok = true;
+      for (let i = 0; i < n; i += 2) { if (Math.hypot(this.pts[i].x - x, this.pts[i].y - y) < clear) { ok = false; break; } }
+      if (!ok) continue;
+      const spot = [x, y, 0.7 + r() * 0.9, r()];
+      (r() < 0.62 ? pines : broad).push(spot);
     }
     const trunkG = new THREE.CylinderGeometry(0.25, 0.4, 3, 6); trunkG.translate(0, 1.5, 0);
     const coneG = new THREE.ConeGeometry(2.4, 6, 7); coneG.translate(0, 5.2, 0);
     const coneG2 = new THREE.ConeGeometry(1.8, 5, 7); coneG2.translate(0, 8.2, 0);
-    const trunk = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x5b3f2a, roughness: 1 }), spots.length);
-    const leaf = new THREE.InstancedMesh(coneG, new THREE.MeshStandardMaterial({ roughness: 0.9 }), spots.length);
-    const leaf2 = new THREE.InstancedMesh(coneG2, new THREE.MeshStandardMaterial({ roughness: 0.9 }), spots.length);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
-    spots.forEach(([x, y, sc, v], i) => {
-      m.compose(toScene(x, y, 0), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), v * 6), new THREE.Vector3(sc, sc * (0.9 + v * 0.4), sc));
-      trunk.setMatrixAt(i, m); leaf.setMatrixAt(i, m); leaf2.setMatrixAt(i, m);
-      c.setHSL(0.27 + v * 0.07, 0.45, 0.2 + v * 0.1);
-      leaf.setColorAt(i, c); leaf2.setColorAt(i, c);
+    const blobG = new THREE.IcosahedronGeometry(3.1, 1); blobG.scale(1, 0.85, 1); blobG.translate(0, 6.2, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b3f2a, roughness: 1 });
+    const mk = (g, mat, list) => new THREE.InstancedMesh(g, mat, Math.max(1, list.length));
+    const pineMat = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
+    const broadMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+    const meshes = { tp: mk(trunkG, trunkMat, pines), c1: mk(coneG, pineMat, pines), c2: mk(coneG2, pineMat, pines), tb: mk(trunkG, trunkMat, broad), bl: mk(blobG, broadMat, broad) };
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+    const place = (list, set, tint) => list.forEach(([x, y, sc, v], i) => {
+      m.compose(toScene(x, y, 0), q.setFromAxisAngle(up, v * 6), new THREE.Vector3(sc, sc * (0.9 + v * 0.4), sc));
+      set.forEach(o => o.setMatrixAt(i, m));
+      tint(c, v, i);
+      set.filter(o => o !== meshes.tp && o !== meshes.tb).forEach(o => o.setColorAt(i, c));
     });
-    for (const o of [trunk, leaf, leaf2]) { o.castShadow = true; this.scene.add(o); }
-    this.treeMats = [leaf.material, leaf2.material];
+    place(pines, [meshes.tp, meshes.c1, meshes.c2], (col, v) => col.setHSL(0.3 + v * 0.05, 0.42, 0.17 + v * 0.08));
+    // Broad-leaved trees: mostly green, a few turning for autumn.
+    place(broad, [meshes.tb, meshes.bl], (col, v) => v > 0.88 ? col.setHSL(0.07 + v * 0.05, 0.62, 0.34) : col.setHSL(0.22 + v * 0.08, 0.45, 0.22 + v * 0.1));
+    for (const o of Object.values(meshes)) { o.castShadow = true; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; this.scene.add(o); }
+    this.treeMats = [pineMat, broadMat];
   }
 
   buildHills() {
@@ -394,9 +408,9 @@ export class World {
     const g = new THREE.Group();
     const mat = new THREE.MeshStandardMaterial({ color: 0x3d5b4a, roughness: 1, flatShading: true });
     for (let i = 0; i < 46; i++) {
-      const a = (i / 46) * Math.PI * 2 + r() * 0.1, d = 2300 + r() * 900, h = 160 + r() * 380;
+      const a = (i / 46) * Math.PI * 2 + r() * 0.1, d = this.bounds.r + 1500 + r() * 900, h = 160 + r() * 380;
       const m = new THREE.Mesh(new THREE.ConeGeometry(300 + r() * 420, h, 6 + (r() * 3 | 0)), mat);
-      m.position.set(300 + Math.cos(a) * d, h / 2 - 8, -200 + Math.sin(a) * d);
+      m.position.set(this.bounds.cx + Math.cos(a) * d, h / 2 - 8, -this.bounds.cy + Math.sin(a) * d);
       m.rotation.y = r() * 3;
       g.add(m);
     }
