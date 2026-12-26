@@ -27,9 +27,9 @@ const kindHeight = k => (k < 2 ? 15 : 12);
 const kindAspect = k => (k < 2 ? 0.62 : 1.0);
 
 export const TIMES = {
-  day: { envI: 1.0, fogK: 1.0, name: "Day", top: 0x2f78d6, horizon: 0xcfe6f7, ground: 0x4f8a3c, fog: 0xcfe6f7, fogFar: 5200, sun: 0xfff1d8, sunI: 3.1, sunPos: [0.45, 0.8, 0.35], hemiSky: 0xbfd9ff, hemiGround: 0x4b5a3a, hemiI: 1.15, exposure: 0.95, lamps: 0, lights: false },
-  golden: { envI: 1.0, fogK: 1.0, name: "Golden hour", top: 0x3d5a9e, horizon: 0xffb86b, ground: 0x4a7a35, fog: 0xf2b684, fogFar: 4200, sun: 0xffa24a, sunI: 3.4, sunPos: [0.9, 0.22, 0.25], hemiSky: 0xffc89a, hemiGround: 0x3d4a2c, hemiI: 0.95, exposure: 1.0, lamps: 0.3, lights: false },
-  night: { envI: 1.0, fogK: 1.0, name: "Night", top: 0x04081a, horizon: 0x1a2650, ground: 0x142318, fog: 0x0b1230, fogFar: 2600, sun: 0x7f9bff, sunI: 0.55, sunPos: [-0.4, 0.7, 0.3], hemiSky: 0x2a3a78, hemiGround: 0x0b1410, hemiI: 0.75, exposure: 1.1, lamps: 1, lights: true },
+  day: { envI: 0.9, fogK: 0.95, bgI: 1, name: "Day", top: 0x2f78d6, horizon: 0xcfe6f7, ground: 0x4f8a3c, fog: 0xcfe6f7, fogFar: 5200, sun: 0xfff1d8, sunI: 3.1, sunPos: [0.45, 0.8, 0.35], hemiSky: 0xbfd9ff, hemiGround: 0x4b5a3a, hemiI: 1.15, exposure: 0.82, lamps: 0, lights: false },
+  golden: { envI: 1.0, fogK: 1.0, bgI: 1, name: "Golden hour", top: 0x3d5a9e, horizon: 0xffb86b, ground: 0x4a7a35, fog: 0xf2b684, fogFar: 4200, sun: 0xffa24a, sunI: 3.4, sunPos: [0.9, 0.22, 0.25], hemiSky: 0xffc89a, hemiGround: 0x3d4a2c, hemiI: 0.95, exposure: 1.0, lamps: 0.3, lights: false },
+  night: { envI: 0.22, fogK: 0.25, bgI: 0.16, name: "Night", top: 0x04081a, horizon: 0x1a2650, ground: 0x142318, fog: 0x0b1230, fogFar: 2600, sun: 0x7f9bff, sunI: 0.22, sunPos: [-0.4, 0.7, 0.3], hemiSky: 0x2a3a78, hemiGround: 0x0b1410, hemiI: 0.45, exposure: 0.95, lamps: 1, lights: true },
 };
 
 export class World {
@@ -152,7 +152,7 @@ export class World {
 
   buildGround() {
     const rep = [1800, 1800];
-    const grass = new THREE.MeshStandardMaterial({ map: surface("grass-diff", { colour: true, repeat: rep }), normalMap: surface("grass-nor_gl", { repeat: rep }), roughnessMap: surface("grass-rough", { repeat: rep }), roughness: 1, color: 0x8c9a76 });
+    const grass = new THREE.MeshStandardMaterial({ map: surface("grass-diff", { colour: true, repeat: rep }), normalMap: surface("grass-nor_gl", { repeat: rep }), roughnessMap: surface("grass-rough", { repeat: rep }), roughness: 1, color: 0x6f7b58 });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), grass);
     m.rotation.x = -Math.PI / 2; m.position.set(this.bounds.cx, -0.06, -this.bounds.cy); m.receiveShadow = true;
     this.ground = m; this.scene.add(m);
@@ -470,7 +470,7 @@ export class World {
     this.sun.color.setHex(t.sun); this.sun.intensity = t.sunI;
     this.hemi.color.setHex(t.hemiSky); this.hemi.groundColor.setHex(t.hemiGround); this.hemi.intensity = t.hemiI;
     this.scene.fog.color.setHex(t.fog); this.scene.fog.far = t.fogFar;
-    this.groundMat.color.setHex(name === "night" ? 0x2a3326 : 0x8c9a76);
+    this.groundMat.color.setHex(name === "night" ? 0x1b2218 : 0x6f7b58);
     this.treeMats.forEach(m => m.color.setHex(name === "night" ? 0x2a4636 : 0xffffff));
     this.lampHeads.material.color.setHex(t.lamps > 0.5 ? 0xffe6b0 : 0x6b6558);
     this.lampLight.intensity = t.lamps > 0.5 ? 900 : 0;
@@ -489,6 +489,7 @@ export class World {
       this.scene.background = r.background;
       this.scene.environment = r.env;
       this.scene.environmentIntensity = TIMES[name].envI;
+      this.scene.backgroundIntensity = TIMES[name].bgI;
       this.sunDirection.copy(r.sunDir);
       this.scene.fog.color.copy(r.haze).multiplyScalar(TIMES[name].fogK);
       this.hemi.intensity = TIMES[name].hemiI * 0.3;

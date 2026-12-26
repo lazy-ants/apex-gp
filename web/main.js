@@ -4,6 +4,7 @@ import { CarModel, LIVERIES } from "./car.js";
 import { Effects } from "./fx.js";
 import { Sound } from "./sound.js";
 import { Post } from "./post.js";
+import { loadSky } from "./assets.js";
 
 const $ = id => document.getElementById(id);
 const touchUI = matchMedia("(pointer: coarse)").matches;
@@ -76,6 +77,7 @@ async function boot() {
   buildMenu();
   const go_ = $("go"); go_.disabled = false; go_.textContent = "Start the race";
   requestAnimationFrame(frame);
+  preloadSkies();
 }
 
 // The scene belongs to one circuit, so a new circuit means a new scene. The car,
@@ -91,6 +93,16 @@ function buildScene() {
   fx = new Effects(world.scene);
   world.setTime(settings.time);
   applyNight();
+}
+
+// While the player is still in the menu, fetch and prefilter the other skies so
+// that changing the light later is instant and never stalls a race.
+async function preloadSkies() {
+  for (const name of [settings.time, ...Object.keys(TIMES)]) {
+    await new Promise(r => setTimeout(r, 1200));
+    if (started) return;
+    try { await loadSky(name, renderer); } catch (e) { console.warn("sky preload failed:", e); return; }
+  }
 }
 
 function newRaceNow() {

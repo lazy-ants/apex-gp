@@ -10,7 +10,7 @@ const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(posit
 const BRIGHT = `
 varying vec2 vUv; uniform sampler2D tex; uniform float threshold;
 void main() {
-  vec3 c = texture2D(tex, vUv).rgb;
+  vec3 c = min(texture2D(tex, vUv).rgb, vec3(4.0)); // keep one blazing pixel (the sun, the moon) from flooding the glow
   float l = max(c.r, max(c.g, c.b));
   float k = clamp((l - threshold) / max(l, 1e-4), 0.0, 1.0);
   gl_FragColor = vec4(c * k * k, 1.0);
