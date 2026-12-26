@@ -1,0 +1,367 @@
+package sim
+
+import (
+	"math"
+	"math/rand/v2"
+)
+
+// Phase is where the race is.
+type Phase string
+
+const (
+	PhaseReady     Phase = "ready"     // on the grid, waiting for the player
+	PhaseCountdown Phase = "countdown" // the five red lights
+	PhaseRacing    Phase = "racing"
+	PhaseFinished  Phase = "finished"
+)
+
+const (
+	sectors      = 3
+	traceStep    = 10.0 // metres between the points of the best lap's time trace
+	ghostRate    = 30.0 // poses per second of the recorded lap
+	jumpPenalty  = 5.0  // seconds
+	cutMargin    = 1.0  // metres beyond the white line before every wheel is off
+	gridDistance = 14.0 // the car starts this far before the line
+)
+
+// Pose is where a car was.
+type Pose struct{ X, Y, H float32 }
+
+// Event is something that happened during a step. The page turns events into
+// sounds and messages.
+type Event struct {
+	Kind  string  `json:"kind"` // lights, go, jump, lap, best, sector, cut, wall, finish
+	Value float64 `json:"value,omitempty"`
+}
+
+// Race is one session: a car on the circuit and the clock around it.
+type Race struct {
+	Track *Track
+	Car   *Car
+	Laps  int
+
+	rng      *rand.Rand
+	phase    Phase
+	count    float64 // seconds since the countdown began
+	hold     float64 // seconds the five lights stay on
+	lights   int
+	clock    float64 // seconds since the lights went out
+	penalty  float64
+	hint     int
+	prevS    float64
+	dist     float64 // distance covered, negative before the line
+	lap      int     // current lap, from 1
+	lapStart float64
+	invalid  bool
+	events   []Event
+
+	last, best  float64
+	lapTimes    []float64
+	sectorStart float64
+	sectorNow   [sectors]float64
+	sectorBest  [sectors]float64
+	sectorIdx   int
+	lapTrace    []float64 // time at each traceStep metres of this lap
+	bestTrace   []float64
+	lapPoses    []Pose
+	ghostPoses  []Pose
+	lastDelta   float64
+}
+
+// NewRace puts a car on the grid. The seed sets how long the lights stay on.
+func NewRace(seed uint64, laps int) *Race {
+	t := NewCircuit()
+	r := &Race{Track: t, Laps: laps, rng: rand.New(rand.NewPCG(seed, 7)), phase: PhaseReady}
+	start := t.Pts[0].Sub(t.Tan[0].Scale(gridDistance))
+	r.Car = NewCar(DefaultParams(), start, math.Atan2(t.Tan[0].Y, t.Tan[0].X))
+	pr := t.Project(start, -1)
+	r.hint = pr.Idx
+	r.prevS = pr.S
+	r.dist = -gridDistance
+	r.lap = 1
+	r.hold = 0.6 + 1.0*r.rng.Float64()
+	return r
+}
+
+// Phase reports where the race is.
+func (r *Race) Phase() Phase { return r.phase }
+
+// Begin starts the countdown.
+func (r *Race) Begin() {
+	if r.phase == PhaseReady {
+		r.phase = PhaseCountdown
+	}
+}
+
+// Step advances the race by dt seconds.
+func (r *Race) Step(dt float64, in Controls) {
+	switch r.phase {
+	case PhaseReady:
+		r.Car.Step(dt, Controls{Brake: 1}, OnTrack)
+	case PhaseCountdown:
+		r.countdown(dt, in)
+	case PhaseRacing:
+		r.drive(dt, in)
+	case PhaseFinished:
+		r.drive(dt, Controls{Brake: 0.35})
+	}
+}
+
+func (r *Race) countdown(dt float64, in Controls) {
+	r.count += dt
+	if lit := int(math.Min(math.Floor(r.count)+1, 5)); lit > r.lights {
+		r.lights = lit
+		r.emit("lights", float64(lit))
+	}
+	if in.Throttle > 0.3 && r.penalty == 0 {
+		r.penalty = jumpPenalty
+		r.emit("jump", jumpPenalty)
+	}
+	r.Car.Step(dt, Controls{Brake: 1, Steer: in.Steer}, OnTrack)
+	if r.count >= 5+r.hold {
+		r.phase = PhaseRacing
+		r.lights = 0
+		r.emit("go", 0)
+	}
+}
+
+func (r *Race) drive(dt float64, in Controls) {
+	t := r.Track
+	surface := OnTrack
+	switch lat := math.Abs(r.Car.Lateral); {
+	case lat > t.HalfWidth+kerbWidth:
+		surface = OnGrass
+	case lat > t.HalfWidth:
+		surface = OnKerb
+	}
+	r.Car.Step(dt, in, surface)
+	pr := t.Project(r.Car.Pos, r.hint)
+	if v := r.Car.hitWall(pr, t.WallDist()); v > 0 {
+		r.emit("wall", v)
+		pr = t.Project(r.Car.Pos, pr.Idx)
+	}
+	r.hint = pr.Idx
+	r.Car.Lateral = pr.Lateral
+	if r.phase == PhaseFinished {
+		return
+	}
+	prev := r.clock
+	r.clock += dt
+
+	// Distance covered, kept continuous across the line.
+	d := pr.S - r.prevS
+	switch {
+	case d < -t.Length/2:
+		d += t.Length
+	case d > t.Length/2:
+		d -= t.Length
+	}
+	r.prevS = pr.S
+	before := r.dist
+	r.dist += d
+
+	if math.Abs(pr.Lateral) > t.HalfWidth+cutMargin && !r.invalid && r.dist > 0 {
+		r.invalid = true
+		r.emit("cut", 0)
+	}
+	r.record(dt)
+	r.checkSectors(before, prev, dt)
+
+	for r.dist >= float64(r.lap)*t.Length {
+		frac := (r.dist - float64(r.lap)*t.Length) / math.Max(r.dist-before, 1e-9)
+		r.finishLap(r.clock - frac*dt)
+		if r.phase == PhaseFinished {
+			return
+		}
+	}
+}
+
+func (r *Race) record(dt float64) {
+	lapDist := r.dist - float64(r.lap-1)*r.Track.Length
+	if lapDist < 0 {
+		lapDist = 0
+	}
+	for float64(len(r.lapTrace))*traceStep <= lapDist {
+		r.lapTrace = append(r.lapTrace, r.clock-r.lapStart)
+	}
+	for float64(len(r.lapPoses))/ghostRate <= r.clock-r.lapStart {
+		r.lapPoses = append(r.lapPoses, Pose{float32(r.Car.Pos.X), float32(r.Car.Pos.Y), float32(r.Car.Heading)})
+	}
+	r.lastDelta = 0
+	if len(r.bestTrace) > 0 {
+		r.lastDelta = (r.clock - r.lapStart) - interp(r.bestTrace, lapDist/traceStep)
+	}
+}
+
+func interp(tr []float64, x float64) float64 {
+	if len(tr) == 0 {
+		return 0
+	}
+	if x <= 0 {
+		return tr[0]
+	}
+	i := int(x)
+	if i >= len(tr)-1 {
+		return tr[len(tr)-1]
+	}
+	f := x - float64(i)
+	return tr[i]*(1-f) + tr[i+1]*f
+}
+
+func (r *Race) checkSectors(before, prevClock, dt float64) {
+	t := r.Track
+	lapDist := r.dist - float64(r.lap-1)*t.Length
+	for r.sectorIdx < sectors-1 && lapDist >= t.Length*float64(r.sectorIdx+1)/sectors {
+		now := r.clock
+		r.sectorNow[r.sectorIdx] = now - r.sectorStart
+		r.emit("sector", float64(r.sectorIdx))
+		r.sectorStart = now
+		r.sectorIdx++
+	}
+}
+
+func (r *Race) finishLap(at float64) {
+	lapTime := at - r.lapStart
+	r.sectorNow[sectors-1] = at - r.sectorStart
+	r.last = lapTime
+	valid := !r.invalid
+	r.lapTimes = append(r.lapTimes, lapTime)
+	if valid && (r.best == 0 || lapTime < r.best) {
+		r.best = lapTime
+		r.bestTrace = append([]float64(nil), r.lapTrace...)
+		r.bestTrace = append(r.bestTrace, lapTime)
+		r.ghostPoses = append([]Pose(nil), r.lapPoses...)
+		r.emit("best", lapTime)
+	}
+	if valid {
+		for i, s := range r.sectorNow {
+			if r.sectorBest[i] == 0 || s < r.sectorBest[i] {
+				r.sectorBest[i] = s
+			}
+		}
+	}
+	r.emit("lap", lapTime)
+	if r.lap >= r.Laps {
+		r.phase = PhaseFinished
+		r.emit("finish", r.TotalTime())
+		return
+	}
+	r.lap++
+	r.lapStart = at
+	r.sectorStart = at
+	r.sectorIdx = 0
+	r.sectorNow = [sectors]float64{}
+	r.invalid = false
+	r.lapTrace = r.lapTrace[:0]
+	r.lapPoses = r.lapPoses[:0]
+	r.lastDelta = 0 // a new lap starts level with the best one
+}
+
+// TotalTime is the race time with penalties.
+func (r *Race) TotalTime() float64 {
+	var sum float64
+	for _, l := range r.lapTimes {
+		sum += l
+	}
+	return sum + r.penalty
+}
+
+func (r *Race) emit(kind string, v float64) { r.events = append(r.events, Event{kind, v}) }
+
+// CarView is what the page needs to draw and sound the car.
+type CarView struct {
+	X, Y, Heading float64
+	Speed         float64 // m/s
+	Vx, Vy, Yaw   float64
+	Delta         float64 // steering angle of the front wheels
+	Gear          int
+	RPM           float64
+	Throttle      float64
+	Brake         float64
+	DRS           bool
+	Surface       int // 0 track, 1 kerb, 2 grass
+	Lateral       float64
+	SlipF, SlipR  float64
+	AccX, AccY    float64
+	Spin, Lock    float64 // driven wheels breaking away, front wheels locking
+	Wear          float64
+	Grip          float64
+}
+
+// View is everything the page draws in one frame.
+type View struct {
+	Phase    Phase     `json:"phase"`
+	Lights   int       `json:"lights"`
+	Car      CarView   `json:"car"`
+	Lap      int       `json:"lap"`
+	Laps     int       `json:"laps"`
+	LapTime  float64   `json:"lapTime"`
+	Last     float64   `json:"last"`
+	Best     float64   `json:"best"`
+	Delta    float64   `json:"delta"`
+	HasDelta bool      `json:"hasDelta"`
+	Sector   int       `json:"sector"`
+	Sectors  []float64 `json:"sectors"`
+	BestSec  []float64 `json:"bestSectors"`
+	Invalid  bool      `json:"invalid"`
+	Penalty  float64   `json:"penalty"`
+	Total    float64   `json:"total"`
+	Progress float64   `json:"progress"` // 0..1 around the lap
+	Ghost    *Pose     `json:"ghost,omitempty"`
+	Events   []Event   `json:"events,omitempty"`
+}
+
+// View returns the state for drawing and clears the events.
+func (r *Race) View() View {
+	c := r.Car
+	v := View{
+		Phase: r.phase, Lights: r.lights, Lap: r.lap, Laps: r.Laps,
+		Last: r.last, Best: r.best, Invalid: r.invalid, Penalty: r.penalty, Total: r.TotalTime(),
+		Sector: r.sectorIdx, Sectors: append([]float64(nil), r.sectorNow[:]...), BestSec: append([]float64(nil), r.sectorBest[:]...),
+		Events: r.events,
+		Car: CarView{
+			X: c.Pos.X, Y: c.Pos.Y, Heading: c.Heading, Speed: c.Speed(), Vx: c.Vx, Vy: c.Vy, Yaw: c.Yaw,
+			Delta: c.Delta, Gear: c.Gear, RPM: c.RPM, Throttle: c.Throttle, Brake: c.Brake, DRS: c.DRSOpen,
+			Surface: int(c.Surf), Lateral: c.Lateral, SlipF: c.SlipF, SlipR: c.SlipR, AccX: c.AccX, AccY: c.AccY,
+			Spin: c.WheelSpin, Lock: c.Lock, Wear: c.Wear, Grip: c.Tyre,
+		},
+	}
+	r.events = nil
+	if r.phase == PhaseRacing || r.phase == PhaseFinished {
+		v.LapTime = r.clock - r.lapStart
+		if r.phase == PhaseFinished {
+			v.LapTime = r.last
+		}
+		v.HasDelta = len(r.bestTrace) > 0 && r.phase == PhaseRacing
+		v.Delta = r.lastDelta
+		lapDist := r.dist - float64(r.lap-1)*r.Track.Length
+		v.Progress = clamp(lapDist/r.Track.Length, 0, 1)
+		if i := int((r.clock - r.lapStart) * ghostRate); i >= 0 && i < len(r.ghostPoses) && r.phase == PhaseRacing {
+			g := r.ghostPoses[i]
+			v.Ghost = &g
+		}
+	}
+	return v
+}
+
+// TrackView is the circuit for the page, sent once.
+type TrackView struct {
+	Points    []float64 `json:"points"` // x, y pairs, Step metres apart
+	Kappa     []float64 `json:"kappa"`
+	HalfWidth float64   `json:"halfWidth"`
+	Kerb      float64   `json:"kerb"`
+	Wall      float64   `json:"wall"`
+	Length    float64   `json:"length"`
+	Step      float64   `json:"step"`
+}
+
+// TrackView describes the circuit for the renderer.
+func (r *Race) TrackView() TrackView {
+	t := r.Track
+	tv := TrackView{HalfWidth: t.HalfWidth, Kerb: kerbWidth, Wall: t.WallDist(), Length: t.Length, Step: t.Step}
+	for i, p := range t.Pts {
+		tv.Points = append(tv.Points, math.Round(p.X*100)/100, math.Round(p.Y*100)/100)
+		tv.Kappa = append(tv.Kappa, math.Round(t.Kappa[i]*1e5)/1e5)
+	}
+	return tv
+}

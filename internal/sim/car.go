@@ -174,7 +174,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	// Longitudinal forces. The engine pushes the rear axle; the brakes act on both.
 	vsafe := math.Max(math.Abs(c.Vx), 4)
 	drive := c.Throttle * p.Power / vsafe
-	if c.Vx < 0 {
+	if c.Vx < -1 {
 		drive = 0
 	}
 	if c.Vx > 97 { // rev limiter and top gear
@@ -185,13 +185,19 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 		drive = math.Min(drive, 0.97*grip*nR*clamp(1-(ar-0.03)/0.08, 0.15, 1))
 	}
 	brakeTotal := c.Brake * 0.8 * grip * (nF + nR)
-	if c.Vx < 0.3 && c.Brake > 0 && drive == 0 { // hold the car still instead of rolling back
+	// The brakes oppose the motion, whichever way the car is rolling, and stop
+	// it dead instead of pushing it the other way.
+	dir := 1.0
+	if c.Vx < 0 {
+		dir = -1
+	}
+	if math.Abs(c.Vx) < 0.3 {
 		brakeTotal = math.Min(brakeTotal, math.Abs(c.Vx)*p.Mass/dt)
 	}
-	fxFront := -brakeTotal * p.BrakeBias
-	fxRear := drive - brakeTotal*(1-p.BrakeBias)
+	fxFront := -brakeTotal * p.BrakeBias * dir
+	fxRear := drive - brakeTotal*(1-p.BrakeBias)*dir
 	capF, capR := grip*nF, grip*nR
-	c.Lock = clamp(-fxFront/capF-0.92, 0, 0.3) / 0.3
+	c.Lock = clamp(math.Abs(fxFront)/capF-0.92, 0, 0.3) / 0.3
 	fxFront = clamp(fxFront, -capF, capF)
 	c.WheelSpin = clamp(fxRear/capR-0.9, 0, 0.3) / 0.3
 	fxRear = clamp(fxRear, -capR, capR)
@@ -233,7 +239,11 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 
 	ax := fx/p.Mass + c.Yaw*c.Vy
 	ay := fy/p.Mass - c.Yaw*c.Vx
+	wasMoving := c.Vx
 	c.Vx += ax * dt
+	if c.Brake > 0 && drive == 0 && wasMoving*c.Vx < 0 { // braked to a halt
+		c.Vx = 0
+	}
 	c.Vy += ay * dt * blend
 	c.Yaw += mz / p.Iz * dt * blend
 	if blend < 1 { // low speed: follow the wheels
@@ -249,7 +259,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	c.Pos = c.Pos.Add(fwd.Scale(c.Vx * dt)).Add(fwd.Left().Scale(c.Vy * dt))
 
 	// Tyres wear with the energy lost to sliding.
-	c.Wear = math.Min(1, c.Wear+1e-7*(math.Abs(af*fyF)+math.Abs(ar*fyR))*math.Abs(c.Vx)*dt+2e-9*(c.Lock+c.WheelSpin)*c.Speed()*dt*1000)
+	c.Wear = math.Min(1, c.Wear+5e-8*(math.Abs(af*fyF)+math.Abs(ar*fyR))*math.Abs(c.Vx)*dt+2e-9*(c.Lock+c.WheelSpin)*c.Speed()*dt*1000)
 	c.updateGearbox()
 }
 
