@@ -440,4 +440,20 @@ export class World {
     this.lampLight.position.set(pos.x, 14, pos.z);
     this.sky.position.copy(pos);
   }
+
+  // Frees the GPU memory of this circuit before another one replaces it.
+  dispose() {
+    const seen = new Set();
+    this.scene.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      for (const m of [].concat(o.material || [])) {
+        if (seen.has(m)) continue;
+        seen.add(m);
+        for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose();
+        m.dispose();
+      }
+    });
+    if (this.envTarget) this.envTarget.dispose();
+    this.scene.clear();
+  }
 }

@@ -65,7 +65,8 @@
   .choices label { color: var(--dim); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; min-width: 74px; }
   .chip { background: #1d2331; border: 1px solid #323a4f; color: var(--ink); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 13px; cursor: pointer; }
   .chip.sel { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
-  .keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 13px; margin: 10px 0; color: #cfd6e6; }
+  .note { font-size: 12px; color: #8f98ad; margin: -2px 0 8px 96px; }
+  .keys { display: block; line-height: 1.9; font-size: 13px; margin: 10px 0; color: #cfd6e6; }
   kbd { background: #e9ecf4; color: #10131a; border-radius: 5px; padding: 0 6px; font: 700 12px/1.6 system-ui; }
   button.go { margin-top: 12px; background: var(--red); color: #fff; border: 0; border-radius: 999px; padding: 12px 32px; font: 800 18px system-ui; letter-spacing: .04em; cursor: pointer; }
   button.go:disabled { background: #444b5c; cursor: default; }
@@ -121,6 +122,8 @@
   <div class="card">
     <h1>APEX <span>GP</span></h1>
     <p>A 3D open-wheel racing game. Qualify against your own ghost, keep the tyres alive and stay inside the white lines.</p>
+    <div class="choices"><label>Track</label><span id="trackChoices"></span></div>
+    <div class="note" id="trackNote"></div>
     <div class="choices"><label>Laps</label><span id="lapChoices"></span></div>
     <div class="choices extra"><label>Light</label><span id="timeChoices"></span></div>
     <div class="choices extra"><label>Livery</label><span id="liveryChoices"></span></div>

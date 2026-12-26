@@ -15,7 +15,9 @@ const settings = {
   laps: +(localStorage.getItem("apex-gp-laps") || 3),
   time: localStorage.getItem("apex-gp-time") || "golden",
   livery: +(localStorage.getItem("apex-gp-livery") || 0),
+  track: localStorage.getItem("apex-gp-track") || "monza",
 };
+let circuitList = [];
 
 // ---- the page and the renderer ---------------------------------------------
 const canvas = $("view");
@@ -36,6 +38,7 @@ function resize() {
 
 // ---- state --------------------------------------------------------------------
 let world = null, tv = null, car = null, ghost = null, fx = null;
+let miniBounds = null;
 const sound = new Sound();
 let cur = null, prev = null, running = false, paused = false, started = false;
 let seed = 1;
@@ -56,24 +59,39 @@ async function boot() {
   const ready = new Promise(r => { window.onGameReady = r; });
   go.run(wasm.instance);
   await ready;
+  circuitList = JSON.parse(window.circuits());
+  if (!circuitList.some(c => c.id === settings.track)) settings.track = circuitList[0].id;
+  const fromHash = new URLSearchParams(location.search).get("track");
+  if (circuitList.some(c => c.id === fromHash)) settings.track = fromHash;
   newRaceNow();
-  world = new World(renderer, tv);
   car = new CarModel(settings.livery);
-  world.scene.add(car.root);
   addHeadlights();
   ghost = makeGhost();
-  world.scene.add(ghost.root);
-  fx = new Effects(world.scene);
-  world.setTime(settings.time);
+  buildScene();
   resize();
   buildMenu();
   const go_ = $("go"); go_.disabled = false; go_.textContent = "Start the race";
   requestAnimationFrame(frame);
 }
 
+// The scene belongs to one circuit, so a new circuit means a new scene. The car,
+// the ghost and the effects move over to it.
+function buildScene() {
+  if (world) {
+    world.scene.remove(car.root, ghost.root);
+    world.dispose();
+  }
+  miniBounds = null;
+  world = new World(renderer, tv);
+  world.scene.add(car.root, ghost.root);
+  fx = new Effects(world.scene);
+  world.setTime(settings.time);
+  applyNight();
+}
+
 function newRaceNow() {
   seed = Math.floor(Math.random() * 2 ** 32);
-  window.newRace(seed, settings.laps);
+  window.newRace(seed, settings.laps, settings.track);
   window.autopilot(location.hash === "#autopilot"); // a demo mode: the built-in driver races
   tv = JSON.parse(window.track());
   prev = cur = JSON.parse(window.step(0, 0, 0, 0, false));
@@ -109,10 +127,18 @@ function chips(host, items, selected, onPick) {
   });
 }
 function buildMenu() {
+  chips($("trackChoices"), circuitList.map(c => [c.id, c.name]), settings.track, v => {
+    settings.track = v; localStorage.setItem("apex-gp-track", v); newRaceNow(); buildScene(); showTrackNote();
+  });
+  showTrackNote();
   chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; localStorage.setItem("apex-gp-laps", v); newRaceNow(); });
   chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; localStorage.setItem("apex-gp-time", v); world.setTime(v); applyNight(); });
   chips($("liveryChoices"), LIVERIES.map((l, i) => [i, l.name]), settings.livery, v => { settings.livery = v; localStorage.setItem("apex-gp-livery", v); car.setLivery(v); });
   applyNight();
+}
+function showTrackNote() {
+  const c = circuitList.find(x => x.id === settings.track);
+  $("trackNote").textContent = `${(tv.length / 1000).toFixed(1)} km` + (c && c.inspired ? ` · drawn after ${c.inspired}, simplified` : " · the original fictional circuit");
 }
 function applyNight() { for (const l of car.lights) l.intensity = world.nightMode ? 1800 : 0; }
 
@@ -330,7 +356,6 @@ const ledEls = [...leds.children];
 const lightEls = [...$("lights").children];
 const sectorEls = [...$("sectors").children];
 const mini = $("minimap"), mctx = mini.getContext("2d");
-let miniBounds = null;
 function drawMinimap(c, g) {
   const w = mini.width, h = mini.height;
   mctx.clearRect(0, 0, w, h);
