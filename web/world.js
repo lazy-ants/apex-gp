@@ -58,6 +58,7 @@ export class World {
     this.buildRoad();
     this.buildKerbs();
     this.buildBarriers();
+    this.buildTape();
     this.buildStands();
     this.buildGantry();
     this.buildTrees();
@@ -189,7 +190,8 @@ export class World {
     this.road = road;
     // Mown run-off on both sides, from the kerb to the barrier.
     for (const [a, b] of [[hw + kerb, wall - 0.3], [-(wall - 0.3), -(hw + kerb)]]) {
-      const m = new THREE.Mesh(this.ribbon(0, n, a, b, 0.012, 1 / 40), new THREE.MeshStandardMaterial({ map: this.texMown, roughness: 1 }));
+      this.runoffMat ??= new THREE.MeshStandardMaterial({ map: this.texMown, roughness: 1 });
+      const m = new THREE.Mesh(this.ribbon(0, n, a, b, 0.012, 1 / 40), this.runoffMat);
       m.receiveShadow = true; this.scene.add(m);
     }
     // The start and finish line.
@@ -250,6 +252,36 @@ export class World {
     }
   }
 
+  // Red and white tape on posts, just behind the barrier on both sides, as along a rally stage.
+  buildTape() {
+    const n = this.pts.length, wall = this.tv.wall, off = wall + 2.2;
+    const tex = canvasTexture(64, 16, (g, w, h) => {
+      g.fillStyle = "#f4f4f4"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#d9262b"; for (let x = -8; x < w; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 16, 0); g.lineTo(x + 8, h); g.lineTo(x - 8, h); g.fill(); }
+    });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, side: THREE.DoubleSide });
+    for (const side of [1, -1]) {
+      const pos = [], uv = [], idx = [];
+      for (let k = 0; k <= n; k++) {
+        const lo = this.edge(k, side * off, 0.85), hi = this.edge(k, side * off, 1.1), u = k * this.tv.step / 2;
+        pos.push(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z); uv.push(u, 0, u, 1);
+      }
+      for (let k = 0; k < n; k++) { const a = 2 * k; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx); g.computeVertexNormals();
+      this.scene.add(new THREE.Mesh(g, mat));
+    }
+    // A post every ten metres or so.
+    const per = Math.max(1, Math.round(10 / this.tv.step));
+    const postGeo = new THREE.CylinderGeometry(0.03, 0.04, 1.3, 5); postGeo.translate(0, 0.65, 0);
+    const posts = new THREE.InstancedMesh(postGeo, new THREE.MeshStandardMaterial({ color: 0x8a6a44, roughness: 1 }), Math.ceil(n / per) * 2);
+    const m = new THREE.Matrix4(); let c = 0;
+    for (const side of [1, -1]) for (let k = 0; k < n; k += per) { const e = this.edge(k, side * off, 0); m.makeTranslation(e.x, e.y, e.z); posts.setMatrixAt(c++, m); }
+    posts.count = c; posts.frustumCulled = false; this.scene.add(posts);
+  }
+
   // A grandstand beside the track. Side is +1 on the left and -1 on the right;
   // the rows rise away from the road.
   stand(s, side, length, depth = 16, rows = 7) {
@@ -284,10 +316,9 @@ export class World {
 
   buildStands() {
     const L = this.tv.length;
-    this.stand(200, -1, 190);
-    this.stand(520, -1, 120);
-    this.stand(L - 130, -1, 90, 14, 6);
-    this.stand(L * 0.62, 1, 110, 14, 6);
+    const stands = [[200, -1, 190], [520, -1, 120], [L - 130, -1, 90, 14, 6], [L * 0.62, 1, 110, 14, 6]];
+    this.standSpans = stands.map(([s, side, len]) => [side, s - len / 2 - 12, s + len / 2 + 12]); // kept clear of trees
+    for (const s of stands) this.stand(...s);
   }
 
   buildGantry() {
@@ -346,6 +377,19 @@ export class World {
       if (!ok) continue;
       const spot = [x, y, 0.7 + r() * 0.9, r()];
       (r() < 0.62 ? pines : broad).push(spot);
+    }
+    // A wall of forest along the road, a few metres behind the barrier, except where the
+    // grandstands are. Mostly conifers, and taller than the scattered ones.
+    for (let tries = 0; !cached && tries < 9000 && pines.length + broad.length < 1500 + 3200; tries++) {
+      const i = (r() * n) | 0, side = r() < 0.5 ? 1 : -1, off = wall + 5 + Math.pow(r(), 1.5) * 38;
+      const s = i * this.tv.step;
+      if ((this.standSpans || []).some(([sd, a, b]) => sd === side && s > a && s < b)) continue;
+      const p = this.pts[i], t = this.tan[i];
+      const x = p.x - t.y * off * side, y = p.y + t.x * off * side;
+      let ok = true;
+      for (let j = 0; j < n; j += 3) { if (Math.hypot(this.pts[j].x - x, this.pts[j].y - y) < wall + 3.5) { ok = false; break; } }
+      if (!ok) continue;
+      (r() < 0.8 ? pines : broad).push([x, y, 1.1 + r() * 0.8, r()]);
     }
     if (!cached) World.spots.set(spotKey, { pines, broad });
     // Trees are two crossed, upright pictures each, drawn once on a canvas: conifers
@@ -499,6 +543,7 @@ export class World {
   setWet(on) {
     const m = this.road && this.road.material;
     if (m) { m.roughness = on ? 0.42 : 1; m.color.setHex(on ? 0x6c6f72 : 0xb0b0b0); m.envMapIntensity = on ? 2.2 : 1; }
+    if (this.runoffMat) this.runoffMat.color.setHex(on ? 0x6f7d68 : 0xffffff);
     if (this.groundMat && this.timeName !== "night") this.groundMat.color.setHex(on ? 0x3f4a36 : 0x6f7b58);
   }
 
