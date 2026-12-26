@@ -52,4 +52,15 @@ assert.ok(v.car.gear >= 3 && v.car.rpm > 5000);
 
 const run = (seed) => { globalThis.newRace(seed, 1); globalThis.begin(); let s; for (let i = 0; i < 60 * 12; i++) s = globalThis.step(1 / 60, 0.1, i > 500 ? 1 : 0, 0, false); return s; };
 assert.equal(run(7), run(7), "the same seed plays out the same way");
+// The built-in driver (the page's #autopilot demo) must wait for the lights and then
+// finish a lap in a believable time.
+globalThis.newRace(3, 1);
+globalThis.autopilot(true);
+globalThis.begin();
+let end = JSON.parse(globalThis.step(0, 0, 0, 0, false));
+for (let i = 0; i < 60 * 150 && end.phase !== "finished"; i++) end = JSON.parse(globalThis.step(1 / 60, 0, 0, 0, false));
+assert.equal(end.phase, "finished", "the autopilot finishes the race");
+assert.ok(end.best > 50 && end.best < 90, `a believable autopilot lap, got ${end.best}`);
+globalThis.autopilot(false);
+
 console.log("smoke test passed");
