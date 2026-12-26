@@ -427,7 +427,7 @@ function emitEffects(dt, c) {
     fx.sparks(w.x, 0.04, w.z, vel.x, vel.z, 2, 0.7);
   }
   // A flame from the exhaust when the driver lifts.
-  const lift = performance.now() - fullThrottleAt < 300 && c.throttle < 0.25 && c.rpm > 5500 && c.speed > 35;
+  const lift = performance.now() - fullThrottleAt < 300 && c.throttle < 0.25 && c.rpm > 5500 && c.speed > 35 && !carInfo().electric;
   if (lift) { car.flame.visible = true; car.flameT = 0.09; }
   if (car.flameT > 0) { car.flameT -= dt; fx.flame(pos.x - f.x * 2.75, 0.4, pos.z - f.z * 2.75, vel.x, vel.z); if (car.flameT <= 0) car.flame.visible = false; }
   if (c.throttle > 0.6) fullThrottleAt = performance.now();
