@@ -129,16 +129,29 @@ export class World {
       g.fillStyle = "#4d8838"; g.fillRect(0, h / 2, w, h / 2);
       for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(30,70,20,${r() * 0.18})`; g.fillRect(r() * w, r() * h, 1, 3); }
     });
-    this.texWall = canvasTexture(1024, 128, (g, w, h) => {
+    // The barrier: a concrete wall with a band of advertising boards along the top.
+    this.texWall = canvasTexture(1024, 256, (g, w, h) => {
+      const ad = 104;
+      const grad = g.createLinearGradient(0, ad, 0, h);
+      grad.addColorStop(0, "#a4a49f"); grad.addColorStop(1, "#7d7d79");
+      g.fillStyle = grad; g.fillRect(0, ad, w, h - ad);
+      for (let i = 0; i < 9000; i++) { const v = 90 + r() * 90 | 0; g.fillStyle = `rgba(${v},${v},${v - 4},${0.12 + r() * 0.2})`; g.fillRect(r() * w, ad + r() * (h - ad), 1 + r() * 2, 1 + r() * 2); }
+      g.fillStyle = "rgba(30,30,28,0.55)";
+      for (let x = 0; x < w; x += 256) g.fillRect(x, ad, 3, h - ad);                       // joints between the slabs
+      g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(0, h - 30, w, 30);                       // dirt at the foot
+      for (let i = 0; i < 14; i++) {                                                         // rubber from cars that touched it
+        g.fillStyle = `rgba(10,10,10,${0.1 + r() * 0.25})`;
+        g.beginPath(); g.ellipse(r() * w, ad + 30 + r() * (h - ad - 50), 24 + r() * 70, 3 + r() * 6, 0, 0, 7); g.fill();
+      }
       const bands = [["#d9262b", "APEX GP"], ["#f4f4f4", "FULL SEND"], ["#1768c9", "BOX BOX"], ["#f2b705", "GRIP"], ["#12a150", "SLIPSTREAM"], ["#f4f4f4", "APEX GP"]];
       const bw = w / bands.length;
       bands.forEach(([c, t], i) => {
-        g.fillStyle = c; g.fillRect(i * bw, 0, bw, h);
+        g.fillStyle = c; g.fillRect(i * bw, 0, bw, ad);
         g.fillStyle = c === "#f4f4f4" || c === "#f2b705" ? "#111" : "#fff";
-        g.font = "bold 54px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-        g.fillText(t, i * bw + bw / 2, h / 2 + 3);
+        g.font = "bold 50px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(t, i * bw + bw / 2, ad / 2 + 3);
       });
-      g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(0, h - 14, w, 14);
+      g.fillStyle = "rgba(0,0,0,0.35)"; g.fillRect(0, ad - 5, w, 5);
     });
     this.texCrowd = canvasTexture(256, 64, (g, w, h) => {
       g.fillStyle = "#3a3f4a"; g.fillRect(0, 0, w, h);
@@ -214,7 +227,7 @@ export class World {
     const topMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.8 });
     for (const side of [1, -1]) {
       const pos = [], uv = [], idx = [];
-      const H = 1.25;
+      const H = 1.3;
       for (let k = 0; k <= n; k++) {
         // Seen from the road, the right-hand wall runs right to left: flip it so the ads read correctly.
         const u = (k * this.tv.step / 24) * (side > 0 ? 1 : -1);
