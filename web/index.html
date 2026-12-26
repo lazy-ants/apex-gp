@@ -66,6 +66,8 @@
   .chip { background: #1d2331; border: 1px solid #323a4f; color: var(--ink); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 13px; cursor: pointer; }
   .chip.sel { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
   .note { font-size: 12px; color: #8f98ad; margin: -2px 0 8px 96px; }
+  .opts { margin: 8px 0 2px; } .opts summary { cursor: pointer; color: var(--dim); font-size: 13px; padding: 4px 0; } .opts[open] summary { margin-bottom: 2px; }
+  .keys span { display: inline-block; margin: 0 14px 4px 0; } .keys kbd { margin-right: 3px; }
   .keys { display: block; line-height: 1.9; font-size: 13px; margin: 10px 0; color: #cfd6e6; }
   kbd { background: #e9ecf4; color: #10131a; border-radius: 5px; padding: 0 6px; font: 700 12px/1.6 system-ui; }
   button.go { margin-top: 12px; background: var(--red); color: #fff; border: 0; border-radius: 999px; padding: 12px 32px; font: 800 18px system-ui; letter-spacing: .04em; cursor: pointer; }
@@ -88,7 +90,7 @@
   .touch-only { display: none; }
   @media (pointer: coarse) { #pad { display: block; } .touch-only { display: inline; } .keys { display: none; } #fsBtn.can { display: grid; } #speedo { bottom: calc(var(--safe-b) + 6px); transform: translateX(-50%) scale(.66); transform-origin: bottom center; } #minimap { width: 120px; height: 120px; } #lapbox { transform: scale(.8); transform-origin: top left; } #kmh { font-size: 48px; } }
   @media (pointer: coarse) and (orientation: portrait) { #rotate { display: grid; } }
-  @media (max-height: 520px) { .card { padding: 12px 16px; } .card h1 { font-size: 28px; } .card .more, .keys, .choices.extra { display: none; } button.go { margin-top: 6px; padding: 9px 24px; } }
+  @media (max-height: 520px) { .card { padding: 12px 16px; } .card h1 { font-size: 28px; } .card .more, .keys, .opts { display: none; } button.go { margin-top: 6px; padding: 9px 24px; } }
 </style>
 </head>
 <body>
@@ -121,20 +123,21 @@
 <div class="overlay" id="menu">
   <div class="card">
     <h1>APEX <span>GP</span></h1>
-    <p>A 3D track-day game for a modern sports coupe. Set a lap, then beat your own ghost. Keep the tyres alive and stay inside the white lines.</p>
+    <p>A 3D track-day game for a modern sports coupe. Set a lap, then beat your own ghost.</p>
     <div class="choices"><label>Track</label><span id="trackChoices"></span></div>
     <div class="note" id="trackNote"></div>
     <div class="choices"><label>Laps</label><span id="lapChoices"></span></div>
-    <div class="choices extra"><label>Light</label><span id="timeChoices"></span></div>
-    <div class="choices extra"><label>Quality</label><span id="qualityChoices"></span></div>
-    <div class="choices extra"><label>Livery</label><span id="liveryChoices"></span></div>
+    <details class="opts">
+      <summary>Light, graphics quality, paint</summary>
+      <div class="choices"><label>Light</label><span id="timeChoices"></span></div>
+      <div class="choices"><label>Quality</label><span id="qualityChoices"></span></div>
+      <div class="choices"><label>Paint</label><span id="liveryChoices"></span></div>
+    </details>
     <div class="keys">
-      <span><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd></span><span>steer</span>
-      <span><kbd>↑</kbd> or <kbd>W</kbd> / <kbd>↓</kbd> or <kbd>S</kbd></span><span>throttle / brake</span>
-      <span><kbd>C</kbd> camera, <kbd>T</kbd> light, <kbd>P</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> sound, <kbd>F</kbd> full screen</span><span></span>
+      <span><kbd>←</kbd><kbd>→</kbd> steer</span><span><kbd>↑</kbd> gas</span><span><kbd>↓</kbd> brake</span><span><kbd>C</kbd> camera</span><span><kbd>P</kbd> pause</span><span><kbd>R</kbd> restart</span><span><kbd>M</kbd> sound</span>
     </div>
     <p class="more touch-only">◀ ▶ steer on the left, GAS and BRAKE on the right.</p>
-    <p class="more">The lap is void if all four wheels leave the white line. A game pad works too.</p>
+    <p class="more">Keep a wheel on the white line or the lap is void.</p>
     <button class="go" id="go" disabled>Loading…</button><button class="link" id="iosBtn" hidden>Play in full screen on iPhone</button>
     <div id="build">build dev</div>
   </div>
