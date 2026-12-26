@@ -186,3 +186,17 @@ func TestShortSlideAndSlowSlideDoNotScore(t *testing.T) {
 		t.Fatal("sliding slowly is not drifting")
 	}
 }
+
+func TestSteeredLaunchFromRestStillMoves(t *testing.T) {
+	// Regression: with the wheels at full lock and the throttle down the car used to
+	// creep along at 1.6 m/s, because the steered front tyre dragged against the engine
+	// and the traction control cut the power for a slip angle that means nothing at a walk.
+	c := NewCar(DefaultParams(), Vec{}, 0)
+	run(c, 2, Controls{Throttle: 1, Steer: 1}, OnTrack)
+	if c.Vx < 8 {
+		t.Fatalf("full lock and full throttle from rest reached %.1f m/s in two seconds", c.Vx)
+	}
+	if c.Heading < 0.3 {
+		t.Fatalf("and the car must turn while it goes, heading %.2f", c.Heading)
+	}
+}

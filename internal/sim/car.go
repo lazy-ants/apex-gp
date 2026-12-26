@@ -240,6 +240,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 		if c.Stability { // a human may power the tail out: later and softer cut
 			cut = clamp(1-(ar-0.10)/0.20, 0.45, 1)
 		}
+		cut = 1 - (1-cut)*clamp((c.Vx-2)/4, 0, 1) // slip angles mean nothing at walking pace
 		drive = math.Min(drive, 0.97*grip*nR*cut)
 	}
 	if c.Reversing {
@@ -297,6 +298,10 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	// At walking pace the slip angle is meaningless, so blend to a plain
 	// rolling model that cannot start spinning on the spot.
 	blend := clamp((c.Vx-1.5)/3, 0, 1)
+	// The same goes for the force the tyres make sideways: a steered front tyre at a crawl
+	// would otherwise drag the car to a halt against its own throttle.
+	fyF *= blend
+	fyR *= blend
 
 	cd, sd := math.Cos(c.Delta), math.Sin(c.Delta)
 	fx := fxRear + fxFront*cd - fyF*sd
