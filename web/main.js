@@ -79,6 +79,7 @@ const keys = new Set();
 const pad = { left: false, right: false, gas: false, brake: false, hb: false };
 let camMode = 0, camHeading = 0, camPos = new THREE.Vector3(), shake = 0, introT = 0, msgTimer = 0;
 let lapTimes = [], bestEver = 0;
+let dofNow = 0; const focusPoint = new THREE.Vector3();
 let acc = 0, last = 0, prevThrottle = 0, fullThrottleAt = -9;
 const smokeAcc = [0, 0, 0, 0];
 
@@ -638,7 +639,14 @@ function frame(now) {
   if (active) emitEffects(dt, c);
   if (!paused) fx.update(dt);
   updateCamera(dt, c, a);
-  post.render(world.scene, camera, { speed: c.speed, time: now / 1000 });
+  // A shallow depth of field in the intro and on the pause and results screens, a hint of it
+  // while racing; the car is the point of focus.
+  const cinematic = !started || cur.phase === "ready" || paused || !$("results").hidden;
+  dofNow += ((cinematic ? 0.011 : 0.0016) - dofNow) * (1 - Math.exp(-dt * 3));
+  focusPoint.set(pos.x, 0.7, pos.z).project(camera);
+  fx.motes.visible = post.useFx;
+  fx.motes.update(camera.position, Math.min(dt, 0.1), now / 1000, world.nightMode);
+  post.render(world.scene, camera, { speed: c.speed, time: now / 1000, dof: post.useFx ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
   watchFrameRate(now, active);
   if (started && !paused) { updateHud(cur); speedLines(c, now / 1000); }
   sound.update(c, active && cur.phase !== "ready");

@@ -116,18 +116,97 @@ export class Skids {
   }
 }
 
+// Dust and pollen drifting in the air around the camera. Near ones are far out of focus, so
+// they swell into soft discs with a bright rim, like the bokeh of a fast lens.
+const MOTE_VERT = `
+attribute float aSize; attribute float aAlpha;
+varying float vAlpha; varying float vBokeh;
+uniform float uScale;
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  float dist = max(-mv.z, 0.1);
+  float px = min(aSize * uScale / dist, 140.0);
+  gl_PointSize = px;
+  vBokeh = clamp((px - 6.0) / 50.0, 0.0, 1.0);
+  vAlpha = aAlpha * smoothstep(0.6, 2.5, dist) * (1.0 - smoothstep(13.0, 17.0, dist)) / (1.0 + px * 0.006);
+  gl_Position = projectionMatrix * mv;
+}`;
+const MOTE_FRAG = `
+varying float vAlpha; varying float vBokeh;
+uniform vec3 uColor;
+void main(){
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  float soft = smoothstep(1.0, 0.0, d);
+  float disc = smoothstep(1.0, 0.92, d) * (0.45 + 0.55 * smoothstep(0.55, 0.95, d));
+  float a = mix(soft, disc, vBokeh) * vAlpha;
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(uColor, a);
+}`;
+
+class Motes {
+  constructor(scene, count = 150) {
+    this.n = count; this.box = 8;
+    this.p = new Float32Array(count * 3); this.size = new Float32Array(count); this.alpha = new Float32Array(count);
+    this.seed = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      this.p[i * 3] = (Math.random() - 0.5) * 2 * this.box; this.p[i * 3 + 1] = 0.3 + Math.random() * 4.5; this.p[i * 3 + 2] = (Math.random() - 0.5) * 2 * this.box;
+      this.size[i] = 0.03 + Math.random() * Math.random() * 0.34;
+      this.alpha[i] = 0.6 + Math.random() * 0.9; this.seed[i] = Math.random() * 100;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("aSize", new THREE.BufferAttribute(this.size, 1));
+    g.setAttribute("aAlpha", new THREE.BufferAttribute(this.alpha, 1));
+    this.geo = g;
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: MOTE_VERT, fragmentShader: MOTE_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uScale: { value: 600 }, uColor: { value: new THREE.Color(1, 0.88, 0.65) } },
+    });
+    this.points = new THREE.Points(g, this.mat);
+    this.points.frustumCulled = false;
+    this.visible = true;
+    scene.add(this.points);
+  }
+
+  // Keeps the motes in a box that follows the camera; each one wanders a little on its own.
+  update(cam, dt, time, night) {
+    this.points.visible = this.visible;
+    if (!this.visible) return;
+    const out = this.geo.attributes.position.array, B = this.box, W = 2 * B;
+    for (let i = 0; i < this.n; i++) {
+      const s = this.seed[i];
+      this.p[i * 3] += (0.35 + Math.sin(time * 0.3 + s) * 0.25) * dt;
+      this.p[i * 3 + 1] += Math.sin(time * 0.5 + s * 1.7) * 0.12 * dt;
+      this.p[i * 3 + 2] += Math.cos(time * 0.27 + s * 0.6) * 0.2 * dt;
+      // wrap around the camera so there are always motes close to the lens
+      for (const k of [0, 2]) {
+        const c = k === 0 ? cam.x : cam.z;
+        let v = this.p[i * 3 + k] - c;
+        v = ((v + B) % W + W) % W - B;
+        this.p[i * 3 + k] = c + v;
+        out[i * 3 + k] = c + v;
+      }
+      out[i * 3 + 1] = Math.max(0.15, this.p[i * 3 + 1]);
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.mat.uniforms.uColor.value.set(night ? 0.7 : 1, night ? 0.78 : 0.88, night ? 1 : 0.65);
+  }
+}
+
 export class Effects {
   constructor(scene) {
     this.skids = new Skids(scene);
     this.smoke = new Cloud(1400, false);
     this.glow = new Cloud(700, true);
     scene.add(this.smoke.points, this.glow.points);
+    this.motes = new Motes(scene);
   }
 
   resize(heightPx) {
     const s = heightPx * 0.9;
     this.smoke.mat.uniforms.uScale.value = s;
     this.glow.mat.uniforms.uScale.value = s;
+    this.motes.mat.uniforms.uScale.value = s;
   }
 
   // Smoke from a tyre. Amount is 0..1.

@@ -28,7 +28,8 @@ void main() {
 const FINAL = `
 varying vec2 vUv;
 uniform sampler2D scene, bloom0, bloom1, bloom2, bloom3;
-uniform float exposure, bloomAmount, blur, time, grain, aspect;
+uniform float exposure, bloomAmount, blur, time, grain, aspect, dof, focusR;
+uniform vec2 focus;
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
@@ -46,6 +47,24 @@ void main() {
     col += vec3(texture2D(scene, uv + ca).r, texture2D(scene, uv).g, texture2D(scene, uv - ca).b);
   }
   col /= float(N);
+  // Depth of field: the car stays sharp and everything away from it melts into a soft blur.
+  // A golden-angle spiral of samples gives round, even bokeh.
+  if (dof > 0.001) {
+    float away = smoothstep(focusR, focusR + 0.4, length((vUv - focus) * vec2(aspect, 1.0)));
+    float rad = dof * away;
+    if (rad > 0.0004) {
+      vec3 acc = col; float wsum = 1.0;
+      for (int i = 1; i <= 16; i++) {
+        float fi = float(i);
+        float ang = fi * 2.39996323, rr = sqrt(fi / 16.0) * rad;
+        vec2 o = vec2(cos(ang) / aspect, sin(ang)) * rr;
+        vec3 s = texture2D(scene, vUv + o).rgb;
+        float w = 1.0 + max(max(s.r, s.g), s.b) * 0.6; // bright spots bloom into discs
+        acc += s * w; wsum += w;
+      }
+      col = mix(col, acc / wsum, smoothstep(0.0004, 0.002, rad));
+    }
+  }
   vec3 b = texture2D(bloom0, vUv).rgb * 0.5 + texture2D(bloom1, vUv).rgb * 0.8 + texture2D(bloom2, vUv).rgb * 1.0 + texture2D(bloom3, vUv).rgb * 1.2;
   col += b * bloomAmount;
   col *= exposure;
@@ -74,7 +93,7 @@ export class Post {
       this.blurMat = mat(BLUR, { tex: { value: null }, dir: { value: new THREE.Vector2() } });
       this.final = mat(FINAL, {
         scene: { value: null }, bloom0: { value: null }, bloom1: { value: null }, bloom2: { value: null }, bloom3: { value: null },
-        exposure: { value: 1 }, bloomAmount: { value: this.bloomAmount }, blur: { value: 0 }, time: { value: 0 }, grain: { value: 0.016 }, aspect: { value: 1 },
+        exposure: { value: 1 }, bloomAmount: { value: this.bloomAmount }, blur: { value: 0 }, time: { value: 0 }, grain: { value: 0.016 }, aspect: { value: 1 }, dof: { value: 0 }, focusR: { value: 0.18 }, focus: { value: new THREE.Vector2(0.5, 0.5) },
       });
       this.enabled = renderer.capabilities.isWebGL2 !== false;
     } catch (e) {
@@ -112,7 +131,7 @@ export class Post {
   }
 
   // speed is in m/s; it drives the blur at the edges of the picture.
-  render(scene, camera, { speed = 0, time = 0 } = {}) {
+  render(scene, camera, { speed = 0, time = 0, dof = 0, focus = null, focusR = 0.18 } = {}) {
     const r = this.renderer;
     if (!this.enabled || !this.useFx || !this.targets) { r.setRenderTarget(null); r.render(scene, camera); return; }
     const T = this.targets;
@@ -139,6 +158,7 @@ export class Post {
     u.exposure.value = r.toneMappingExposure;
     u.blur.value = Math.min(0.045, Math.max(0, speed - 45) / 5000);
     u.time.value = time % 100;
+    u.dof.value = dof; u.focusR.value = focusR; if (focus) u.focus.value.set(focus[0], focus[1]);
     this.pass(this.final, null);
   }
 }
