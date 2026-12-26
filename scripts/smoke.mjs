@@ -74,4 +74,13 @@ assert.equal(end.phase, "finished", "the autopilot finishes the race");
 assert.ok(end.best > 70 && end.best < 200, `a believable autopilot lap, got ${end.best}`);
 globalThis.autopilot(false);
 
+// Every element the page script looks up by id must exist in the page. A button that
+// was removed from the HTML but is still wired in the script crashes the page on load.
+const html = readFileSync(join(dist, "index.html"), "utf8");
+const script = readFileSync(join(dist, "main.js"), "utf8");
+const ids = new Set([...script.matchAll(/\$\("([A-Za-z][\w-]*)"\)/g)].map(m => m[1]));
+assert.ok(ids.size > 20, "the script looks up elements by id");
+for (const id of ids) assert.ok(html.includes(`id="${id}"`), `index.html has #${id}, which main.js looks up`);
+assert.ok(!/DRS/.test(html), "the page has no DRS control: the coupe has no adjustable wing");
+
 console.log("smoke test passed");
