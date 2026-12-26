@@ -35,6 +35,8 @@ The lap is void if all four wheels leave the white line. Cut a corner like that 
 | --- | --- | --- |
 | Steer | ← → or A D | on-screen arrows |
 | Throttle / brake | ↑ ↓ or W S, Space also brakes | GAS / BRAKE |
+| Reverse | hold the brake at a standstill | hold BRAKE |
+| Handbrake (starts a drift) | Shift or X | HAND |
 | Camera, light, pause, restart | C, T, P, R | buttons |
 | Sound, full screen | M, F | buttons |
 
@@ -48,6 +50,9 @@ The rules live in Go (`internal/sim`) and run in the browser as WebAssembly. The
 - Tyres with a friction circle, load-sensitive cornering stiffness and weight transfer, so braking loads the front axle and acceleration loads the rear.
 - Downforce and drag grow with the square of speed. The coupe has a fixed rear wing; the open-wheel parameter set the first tests were written against is kept as a test extreme.
 - A six-speed gearbox with shift points, engine revs and a traction control that can be assisted or not.
+- Reverse: hold the brake for a third of a second at a standstill and the car backs up (to 43 km/h). Releasing the brake stops it; the throttle brakes it first.
+- A stability assist for the human driver: the brakes ease off while the wheel is turned, so braking in a corner still turns the car, and the front wheels steer into a big slide by themselves. The built-in driver does not use it.
+- Drifting: the handbrake takes most of the rear grip. A slide over about ten degrees at more than 36 km/h scores points, the multiplier grows every two seconds, and a straight spell or a wall ends it (a wall banks nothing).
 - Tyre wear: grip falls by up to a quarter over a long race.
 - A closed Catmull-Rom circuit of about 3.7 km with kerbs, run-off and barriers. The track is projected onto the car's position every step to give lateral offset, sector and lap.
 - Races are deterministic for a given seed and step size, which is what the tests rely on.
