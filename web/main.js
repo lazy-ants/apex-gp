@@ -1,5 +1,6 @@
 import * as THREE from "./vendor/three.min.js";
 import { World, TIMES, toScene } from "./world.js";
+import { nextBend } from "./notes.js";
 import { CarModel, LIVERIES } from "./car.js";
 import { Effects } from "./fx.js";
 import { Sound } from "./sound.js";
@@ -565,7 +566,19 @@ function drawMinimap(c, g) {
   mctx.beginPath(); mctx.moveTo(11, 0); mctx.lineTo(-8, 8); mctx.lineTo(-8, -8); mctx.closePath(); mctx.fill(); mctx.stroke(); mctx.restore();
 }
 let lastHud = "";
+// The next bend, as a pace note: an arrow, a severity (1 is a hairpin) and the distance.
+function updateNote(v) {
+  const el = $("note");
+  const b = v.phase === "racing" && !v.car.reverse && tv.kappa ? nextBend(tv.kappa, tv.step, v.progress * tv.length) : null;
+  if (!b || (b.severity === 5 && b.distance > 140)) { el.hidden = true; return; }
+  el.hidden = false;
+  el.className = b.severity <= 2 ? "hard" : b.severity === 3 ? "mid" : "";
+  $("noteArrow").textContent = b.dir === "left" ? "↰" : "↱";
+  $("noteNum").textContent = b.severity;
+  $("noteDist").textContent = b.distance < 15 ? "" : `${Math.round(b.distance / 10) * 10} m`;
+}
 function updateHud(v) {
+  updateNote(v);
   const c = v.car;
   const kmh = Math.round(c.speed * 3.6);
   $("kmh").textContent = kmh;

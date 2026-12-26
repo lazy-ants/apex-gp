@@ -27,6 +27,8 @@ jobs:
         run: node scripts/sound-test.mjs
       - name: Personal records are kept and kept honest
         run: node scripts/records-test.mjs
+      - name: Pace notes test
+        run: node scripts/notes-test.mjs
       - name: The car bodies build and hold together
         run: node scripts/car-test.mjs
       - name: The page scripts parse
