@@ -1,6 +1,6 @@
 //go:build js && wasm
 
-// Command wasm exposes the race to the page. The page calls newRace(seed, laps),
+// Command wasm exposes the race to the page. The page calls newRace(seed, laps, circuit),
 // track() once, begin() to start the lights and step(dt, steer, throttle, brake,
 // drs) once per frame; step returns the view as JSON.
 package main
@@ -17,8 +17,27 @@ func main() {
 	var driver *sim.Driver // when set, it drives instead of the player
 
 	js.Global().Set("newRace", js.FuncOf(func(_ js.Value, args []js.Value) any {
-		race = sim.NewRace(uint64(args[0].Float()), args[1].Int())
+		t := sim.NewCircuit()
+		if len(args) > 2 && args[2].Type() == js.TypeString {
+			if c, err := sim.CircuitByID(args[2].String()); err == nil {
+				t = c.Build()
+			}
+		}
+		race = sim.NewRaceOn(t, uint64(args[0].Float()), args[1].Int())
 		return nil
+	}))
+	// circuits() lists the tracks for the menu.
+	js.Global().Set("circuits", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		type item struct {
+			ID       string `json:"id"`
+			Name     string `json:"name"`
+			Inspired string `json:"inspired"`
+		}
+		var list []item
+		for _, c := range sim.Circuits() {
+			list = append(list, item{c.ID, c.Name, c.Inspired})
+		}
+		return marshal(list)
 	}))
 	js.Global().Set("track", js.FuncOf(func(_ js.Value, _ []js.Value) any {
 		if race == nil {

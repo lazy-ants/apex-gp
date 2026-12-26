@@ -15,10 +15,21 @@ const { instance } = await WebAssembly.instantiate(readFileSync(join(dist, "game
 go.run(instance);
 await ready;
 
-for (const name of ["newRace", "track", "begin", "step", "setAssist"]) {
+for (const name of ["newRace", "circuits", "track", "begin", "step", "setAssist"]) {
   assert.equal(typeof globalThis[name], "function", `${name} is exported`);
 }
 assert.equal(globalThis.step(1 / 60, 0, 1, 0, false), "{}", "step before newRace is an empty view");
+
+const list = JSON.parse(globalThis.circuits());
+assert.deepEqual(list.map(c => c.id).slice(0, 3), ["monza", "spa", "interlagos"], "three real-inspired circuits first");
+const lengths = new Set();
+for (const c of list) {
+  globalThis.newRace(1, 1, c.id);
+  const t = JSON.parse(globalThis.track());
+  assert.ok(t.length > 3000, `${c.id} has a real length`);
+  lengths.add(Math.round(t.length));
+}
+assert.equal(lengths.size, list.length, "every circuit is a different track");
 
 globalThis.newRace(42, 2);
 const tv = JSON.parse(globalThis.track());
