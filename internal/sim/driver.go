@@ -20,6 +20,7 @@ func NewDriver(skill float64) *Driver { return &Driver{Skill: skill, hint: -1} }
 
 // Drive returns the controls for this moment.
 func (d *Driver) Drive(tr *Track, c *Car) Controls {
+	c.Stability = false // the driver plans its own braking and corrections
 	pr := tr.Project(c.Pos, d.hint)
 	d.hint = pr.Idx
 	v := math.Max(c.Vx, 0)

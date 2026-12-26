@@ -6,30 +6,32 @@ import "math"
 // sports coupe on road-legal sport tyres, rounded: about 1500 kg, 350 kW, a
 // six-speed gearbox and a little downforce from a small rear wing.
 type Params struct {
-	Name        string
-	TopSpeed    float64   // m/s, where the gearbox runs out of ratios
-	ShiftSpeeds []float64 // speed in m/s at which each gear changes up
-	RPMLow      float64   // revs just after an upshift
-	RPMHigh     float64   // the limiter
-	WearRate    float64   // how fast the tyres wear
-	YawDamp     float64   // N m s, stands in for what a bicycle model leaves out
-	BrakeDecel  float64   // m/s^2 a driver can plan braking zones with
-	PlanGrip    float64   // the share of Mu a driver can count on in a corner (0 means all of it)
-	HasDRS      bool      // an adjustable rear wing
-	Mass        float64   // kg, driver included
-	Iz          float64   // yaw inertia, kg m^2
-	A, B        float64   // centre of gravity to the front and rear axle, m
-	CgHeight    float64   // m, sets how much weight shifts under braking
-	Cf, Cr      float64   // cornering stiffness of the front and rear axle, N/rad
-	Mu          float64   // tyre grip on dry tarmac
-	Power       float64   // W
-	Drag        float64   // 0.5 * rho * Cd * A
-	Down        float64   // 0.5 * rho * Cl * A
-	FrontShare  float64   // part of the downforce that loads the front axle
-	BrakeBias   float64   // part of the braking done by the front axle
-	DragDRS     float64   // drag with the rear wing flap open, as a fraction
-	DownDRS     float64   // downforce with the flap open, as a fraction
-	RollRes     float64   // N per m/s
+	Name         string
+	TopSpeed     float64   // m/s, where the gearbox runs out of ratios
+	ShiftSpeeds  []float64 // speed in m/s at which each gear changes up
+	RPMLow       float64   // revs just after an upshift
+	RPMHigh      float64   // the limiter
+	WearRate     float64   // how fast the tyres wear
+	YawDamp      float64   // N m s, stands in for what a bicycle model leaves out
+	BrakeDecel   float64   // m/s^2 a driver can plan braking zones with
+	PlanGrip     float64   // the share of Mu a driver can count on in a corner (0 means all of it)
+	ReverseSpeed float64   // m/s, top speed in reverse
+	ReverseAccel float64   // m/s^2 pulling the car backwards
+	HasDRS       bool      // an adjustable rear wing
+	Mass         float64   // kg, driver included
+	Iz           float64   // yaw inertia, kg m^2
+	A, B         float64   // centre of gravity to the front and rear axle, m
+	CgHeight     float64   // m, sets how much weight shifts under braking
+	Cf, Cr       float64   // cornering stiffness of the front and rear axle, N/rad
+	Mu           float64   // tyre grip on dry tarmac
+	Power        float64   // W
+	Drag         float64   // 0.5 * rho * Cd * A
+	Down         float64   // 0.5 * rho * Cl * A
+	FrontShare   float64   // part of the downforce that loads the front axle
+	BrakeBias    float64   // part of the braking done by the front axle
+	DragDRS      float64   // drag with the rear wing flap open, as a fraction
+	DownDRS      float64   // downforce with the flap open, as a fraction
+	RollRes      float64   // N per m/s
 }
 
 // DefaultParams is the car everybody drives.
@@ -40,7 +42,7 @@ func DefaultParams() Params {
 		Mass: 1500, Iz: 2800, A: 1.3, B: 1.4, CgHeight: 0.5,
 		Cf: 110000, Cr: 135000, Mu: 1.3, Power: 400e3,
 		Drag: 0.5, Down: 0.18, FrontShare: 0.4, BrakeBias: 0.62,
-		DragDRS: 1, DownDRS: 1, RollRes: 12,
+		DragDRS: 1, DownDRS: 1, RollRes: 12, ReverseSpeed: 12, ReverseAccel: 3.2,
 	}
 }
 
@@ -54,7 +56,7 @@ func OpenWheelParams() Params {
 		Mass: 800, Iz: 1100, A: 2.0, B: 1.6, CgHeight: 0.3,
 		Cf: 140000, Cr: 240000, Mu: 2.0, Power: 750e3,
 		Drag: 0.72, Down: 2.3, FrontShare: 0.38, BrakeBias: 0.58,
-		DragDRS: 0.72, DownDRS: 0.62, RollRes: 25,
+		DragDRS: 0.72, DownDRS: 0.62, RollRes: 25, ReverseSpeed: 12, ReverseAccel: 3.2,
 	}
 }
 
@@ -69,12 +71,17 @@ const (
 
 const gravity = 9.81
 
+// driftHold is the body slip angle (rad) the stability assist leaves to the driver: about 15 degrees.
+const driftHold = 0.26
+
 // Controls are the driver's inputs.
 type Controls struct {
-	Steer    float64 // -1 (right) to +1 (left)
-	Throttle float64 // 0..1
-	Brake    float64 // 0..1
-	DRS      bool    // open the rear wing flap
+	Steer     float64 // -1 (right) to +1 (left)
+	Throttle  float64 // 0..1
+	Brake     float64 // 0..1
+	DRS       bool    // open the rear wing flap
+	Handbrake bool    // locks the rear wheels: the way to start a drift
+	Reverse   bool    // select reverse: used once the car is (nearly) at a standstill
 }
 
 // Car is the state of one car. Velocities are in the car's own frame: Vx
@@ -91,6 +98,8 @@ type Car struct {
 	Brake     float64
 	Delta     float64 // steering angle of the front wheels, rad
 	DRSOpen   bool
+	Hand      float64 // 0..1, how far the handbrake is pulled
+	Reversing bool    // reverse gear is engaged and driving the car backwards
 	Gear      int
 	RPM       float64
 	Wear      float64 // 0 (new) to 1 (finished); grip falls as it grows
@@ -105,13 +114,14 @@ type Car struct {
 	Lock      float64 // 0..1, how much the brakes lock the front wheels
 	Tyre      float64 // grip multiplier from wear, for display
 	Assist    bool    // traction control: cuts the power when the rear starts to slide
+	Stability bool    // helps a human driver: eases the brakes in a turn and steers into a big slide
 
 	prevAx float64
 }
 
 // NewCar puts a car at rest.
 func NewCar(p Params, pos Vec, heading float64) *Car {
-	return &Car{P: p, Pos: pos, Heading: heading, Gear: 1, Assist: true}
+	return &Car{P: p, Pos: pos, Heading: heading, Gear: 1, Assist: true, Stability: true}
 }
 
 // Speed is the speed over the ground in m/s.
@@ -170,6 +180,24 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	c.Brake = moveToward(c.Brake, clamp(in.Brake, 0, 1), 6*dt)
 	v := math.Max(c.Vx, 0)
 	c.Delta = c.Steer * p.steerLimit(v)
+	if c.Stability && c.Vx > 8 {
+		// Stability: when the tail steps well out, the wheels turn into the slide by themselves,
+		// a little less the harder the driver steers. A small angle is left alone so the car can drift.
+		beta := math.Atan2(c.Vy, c.Vx)
+		if over := math.Abs(beta) - driftHold; over > 0 {
+			c.Delta += math.Copysign(math.Min(0.9*over, 0.3), beta) * (1 - 0.6*math.Abs(c.Steer))
+		}
+	}
+	// Reverse engages only from a standstill, and drops out as soon as the driver asks for
+	// forward again. Rolling backwards with the throttle down means braking.
+	c.Reversing = in.Reverse && c.Vx < 0.5
+	brk := c.Brake
+	if c.Reversing {
+		brk = 0
+	} else if c.Vx < -0.5 {
+		// Nobody is driving it backwards any more: the throttle brakes it hard, coasting brakes it gently.
+		brk = math.Max(brk, math.Max(in.Throttle, 0.35))
+	}
 	c.DRSOpen = p.HasDRS && in.DRS && math.Abs(c.Steer) < 0.15 && c.Brake < 0.05 && c.Throttle > 0.9 && c.Vx > 40
 
 	grip := p.Mu * (1 - 0.25*c.Wear)
@@ -206,11 +234,26 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	if c.Vx > p.TopSpeed { // rev limiter and top gear
 		drive = 0
 	}
-	if c.Assist { // traction control keeps some grip for cornering
+	if c.Assist { // traction control keeps some grip for cornering, but lets the tail step out
 		ar := math.Abs(c.SlipR)
-		drive = math.Min(drive, 0.97*grip*nR*clamp(1-(ar-0.03)/0.08, 0.15, 1))
+		cut := clamp(1-(ar-0.03)/0.08, 0.15, 1)
+		if c.Stability { // a human may power the tail out: later and softer cut
+			cut = clamp(1-(ar-0.10)/0.20, 0.45, 1)
+		}
+		drive = math.Min(drive, 0.97*grip*nR*cut)
 	}
-	brakeTotal := c.Brake * 0.8 * grip * (nF + nR)
+	if c.Reversing {
+		drive = 0
+		if c.Vx > -p.ReverseSpeed {
+			drive = -p.ReverseAccel * p.Mass
+		}
+	}
+	brakeTotal := brk * 0.8 * grip * (nF + nR)
+	if c.Stability {
+		// Brake and steering share the front grip. Easing the brakes while the wheel is
+		// turned leaves the tyres something to turn with, so the car still goes round.
+		brakeTotal *= 1 - 0.5*math.Min(math.Abs(c.Steer), 1)*clamp(c.Vx/15, 0, 1)
+	}
 	// The brakes oppose the motion, whichever way the car is rolling, and stop
 	// it dead instead of pushing it the other way.
 	dir := 1.0
@@ -222,7 +265,13 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	}
 	fxFront := -brakeTotal * p.BrakeBias * dir
 	fxRear := drive - brakeTotal*(1-p.BrakeBias)*dir
-	capF, capR := grip*nF, grip*nR
+	hb := 0.0
+	if in.Handbrake && c.Vx > 3 {
+		hb = 1
+	}
+	c.Hand = moveToward(c.Hand, hb, 10*dt)
+	capF, capR := grip*nF, grip*nR*(1-0.78*c.Hand) // a pulled handbrake takes most of the rear grip
+	fxRear -= 0.12 * capR * c.Hand * dir
 	c.Lock = clamp(math.Abs(fxFront)/capF-0.92, 0, 0.3) / 0.3
 	fxFront = clamp(fxFront, -capF, capF)
 	c.WheelSpin = clamp(fxRear/capR-0.9, 0, 0.3) / 0.3
@@ -267,7 +316,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	ay := fy/p.Mass - c.Yaw*c.Vx
 	wasMoving := c.Vx
 	c.Vx += ax * dt
-	if c.Brake > 0 && drive == 0 && wasMoving*c.Vx < 0 { // braked to a halt
+	if brk > 0 && drive == 0 && wasMoving*c.Vx < 0 { // braked to a halt
 		c.Vx = 0
 	}
 	c.Vy += ay * dt * blend

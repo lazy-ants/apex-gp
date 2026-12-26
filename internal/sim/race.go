@@ -20,8 +20,14 @@ const (
 	traceStep    = 10.0 // metres between the points of the best lap's time trace
 	ghostRate    = 30.0 // poses per second of the recorded lap
 	jumpPenalty  = 5.0  // seconds
-	cutMargin    = 1.0  // metres beyond the white line before every wheel is off
-	gridDistance = 14.0 // the car starts this far before the line
+	reverseDelay = 0.35 // seconds of brake at a standstill before reverse engages
+
+	driftMinSpeed = 10.0 // m/s
+	driftMinAngle = 0.17 // rad, about ten degrees
+	driftMinTime  = 0.8  // s a slide must last to score
+	driftGrace    = 0.45 // s of straight running that still keeps a combo alive
+	cutMargin     = 1.0  // metres beyond the white line before every wheel is off
+	gridDistance  = 14.0 // the car starts this far before the line
 )
 
 // Pose is where a car was.
@@ -44,20 +50,23 @@ type Race struct {
 	Car   *Car
 	Laps  int
 
-	rng      *rand.Rand
-	phase    Phase
-	count    float64 // seconds since the countdown began
-	hold     float64 // seconds the five lights stay on
-	lights   int
-	clock    float64 // seconds since the lights went out
-	penalty  float64
-	hint     int
-	prevS    float64
-	dist     float64 // distance covered, negative before the line
-	lap      int     // current lap, from 1
-	lapStart float64
-	invalid  bool
-	events   []Event
+	rng                         *rand.Rand
+	stopped                     float64 // seconds held at a standstill with the brake down
+	driftNow, driftTotal        float64 // points of the slide in progress, and banked ones
+	driftT, driftGap, driftMult float64
+	phase                       Phase
+	count                       float64 // seconds since the countdown began
+	hold                        float64 // seconds the five lights stay on
+	lights                      int
+	clock                       float64 // seconds since the lights went out
+	penalty                     float64
+	hint                        int
+	prevS                       float64
+	dist                        float64 // distance covered, negative before the line
+	lap                         int     // current lap, from 1
+	lapStart                    float64
+	invalid                     bool
+	events                      []Event
 
 	last, best  float64
 	lapTimes    []float64
@@ -140,10 +149,20 @@ func (r *Race) drive(dt float64, in Controls) {
 	case lat > t.HalfWidth:
 		surface = OnKerb
 	}
+	// Holding the brake at a standstill selects reverse, after a short pause so that
+	// braking to a halt does not slip straight into it.
+	if in.Brake > 0.3 && in.Throttle < 0.1 && r.Car.Vx < 0.5 {
+		r.stopped += dt
+	} else if in.Brake < 0.05 || in.Throttle > 0.1 {
+		r.stopped = 0
+	}
+	in.Reverse = r.stopped > reverseDelay || (r.Car.Reversing && in.Brake > 0.05 && in.Throttle < 0.1)
 	r.Car.Step(dt, in, surface)
+	r.updateDrift(dt)
 	pr := t.Project(r.Car.Pos, r.hint)
 	if v := r.Car.hitWall(pr, t.WallDist()); v > 0 {
 		r.emit("wall", v)
+		r.driftNow, r.driftT, r.driftGap, r.driftMult = 0, 0, 0, 0 // a hit ends the combo with nothing banked
 		pr = t.Project(r.Car.Pos, pr.Idx)
 	}
 	r.hint = pr.Idx
@@ -180,6 +199,36 @@ func (r *Race) drive(dt float64, in Controls) {
 			return
 		}
 	}
+}
+
+// Drifting scores while the car travels well sideways at speed, on the track. The
+// multiplier grows the longer the slide lasts; a short straight spell banks the
+// points, and a wall or a cut loses them.
+func (r *Race) updateDrift(dt float64) {
+	c := r.Car
+	angle := math.Abs(math.Atan2(c.Vy, math.Max(c.Vx, 0.1)))
+	sliding := c.Vx > driftMinSpeed && angle > driftMinAngle && c.Surf != OnGrass
+	if sliding {
+		r.driftT += dt
+		r.driftGap = 0
+		r.driftMult = 1 + math.Floor(r.driftT/2)*0.5
+		r.driftNow += c.Vx * math.Min(angle, 0.9) * dt * 10 * r.driftMult
+		return
+	}
+	if r.driftNow == 0 {
+		return
+	}
+	if r.driftGap += dt; r.driftGap > driftGrace {
+		r.bankDrift()
+	}
+}
+
+func (r *Race) bankDrift() {
+	if r.driftT >= driftMinTime {
+		r.driftTotal += r.driftNow
+		r.emit("drift", math.Round(r.driftNow))
+	}
+	r.driftNow, r.driftT, r.driftGap, r.driftMult = 0, 0, 0, 0
 }
 
 func (r *Race) record(dt float64) {
@@ -297,6 +346,7 @@ type CarView struct {
 	AccY     float64 `json:"accY"`
 	Spin     float64 `json:"spin"` // driven wheels breaking away
 	Lock     float64 `json:"lock"` // front wheels locking
+	Reverse  bool    `json:"reverse"`
 	Wear     float64 `json:"wear"`
 	Grip     float64 `json:"grip"`
 }
@@ -319,7 +369,10 @@ type View struct {
 	Invalid  bool      `json:"invalid"`
 	Penalty  float64   `json:"penalty"`
 	Total    float64   `json:"total"`
-	Progress float64   `json:"progress"` // 0..1 around the lap
+	Progress float64   `json:"progress"`   // 0..1 around the lap
+	Drift    float64   `json:"drift"`      // points of the slide in progress
+	DriftMul float64   `json:"driftMul"`   // its multiplier
+	DriftSum float64   `json:"driftTotal"` // banked points
 	Ghost    *Pose     `json:"ghost,omitempty"`
 	Events   []Event   `json:"events,omitempty"`
 }
@@ -331,12 +384,12 @@ func (r *Race) View() View {
 		Phase: r.phase, Lights: r.lights, Lap: r.lap, Laps: r.Laps,
 		Last: r.last, Best: r.best, Invalid: r.invalid, Penalty: r.penalty, Total: r.TotalTime(),
 		Sector: r.sectorIdx, Sectors: append([]float64(nil), r.sectorNow[:]...), BestSec: append([]float64(nil), r.sectorBest[:]...),
-		Events: r.events,
+		Events: r.events, Drift: math.Round(r.driftNow), DriftMul: r.driftMult, DriftSum: math.Round(r.driftTotal),
 		Car: CarView{
 			X: c.Pos.X, Y: c.Pos.Y, Heading: c.Heading, Speed: c.Speed(), Vx: c.Vx, Vy: c.Vy, Yaw: c.Yaw,
 			Delta: c.Delta, Gear: c.Gear, RPM: c.RPM, Throttle: c.Throttle, Brake: c.Brake, DRS: c.DRSOpen,
 			Surface: int(c.Surf), Lateral: c.Lateral, SlipF: c.SlipF, SlipR: c.SlipR, AccX: c.AccX, AccY: c.AccY,
-			Spin: c.WheelSpin, Lock: c.Lock, Wear: c.Wear, Grip: c.Tyre,
+			Spin: c.WheelSpin, Lock: c.Lock, Reverse: c.Reversing, Wear: c.Wear, Grip: c.Tyre,
 		},
 	}
 	r.events = nil
