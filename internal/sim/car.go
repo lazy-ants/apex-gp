@@ -212,8 +212,8 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	case OnKerb:
 		grip *= 0.96
 	case OnGrass:
-		grip *= 0.5
-		extraDrag = 4000
+		grip *= 0.75
+		extraDrag = 1200
 	}
 	speed2 := c.Vx*c.Vx + c.Vy*c.Vy
 	fDown := down * speed2

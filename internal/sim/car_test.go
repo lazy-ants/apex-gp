@@ -149,7 +149,7 @@ func TestGrassIsSlowAndSlippery(t *testing.T) {
 	a.Vx, b.Vx = 70, 70
 	run(a, 3, Controls{}, OnTrack)
 	run(b, 3, Controls{}, OnGrass)
-	if b.Vx > a.Vx-10 {
+	if b.Vx > a.Vx-3 {
 		t.Fatalf("grass should scrub off speed: track %.1f grass %.1f", a.Vx, b.Vx)
 	}
 }
