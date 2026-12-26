@@ -32,6 +32,16 @@ func main() {
 		race = sim.NewRaceWith(t, uint64(args[0].Float()), args[1].Int(), p)
 		return nil
 	}))
+	// setWet(true) makes the road wet: less grip, longer braking.
+	js.Global().Set("setWet", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if race != nil && len(args) > 0 {
+			race.Car.Wet = 0
+			if args[0].Bool() {
+				race.Car.Wet = 1
+			}
+		}
+		return nil
+	}))
 	// circuits() lists the tracks for the menu.
 	js.Global().Set("circuits", js.FuncOf(func(_ js.Value, _ []js.Value) any {
 		type item struct {

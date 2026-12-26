@@ -41,7 +41,7 @@ func (d *Driver) Drive(tr *Track, c *Car) Controls {
 	// Speed: the plan holds the fastest speed for every point of the lap, with
 	// the braking zones worked back from each bend.
 	if d.plan == nil || d.planFor != tr || math.Abs(c.Wear-d.planWear) > 0.03 {
-		d.plan, d.planFor, d.planWear = d.speedPlan(tr, c.P, c.Wear), tr, c.Wear
+		d.plan, d.planFor, d.planWear = d.speedPlan(tr, c.P, c.Wear, c.Wet), tr, c.Wear
 	}
 	target := d.planAt(tr, pr.S+0.25*v)
 	var thr, brk float64
@@ -56,9 +56,10 @@ func (d *Driver) Drive(tr *Track, c *Car) Controls {
 
 // speedPlan gives the target speed at every point: the speed each bend allows,
 // lowered ahead of it so the car can still stop in time.
-func (d *Driver) speedPlan(tr *Track, p Params, wear float64) []float64 {
+func (d *Driver) speedPlan(tr *Track, p Params, wear, wet float64) []float64 {
 	n := len(tr.Pts)
-	grip := p.Mu * (1 - 0.25*wear) * d.Skill
+	grip := p.Mu * (1 - 0.25*wear) * (1 - WetGripLoss*wet) * d.Skill
+	p.BrakeDecel *= 1 - WetGripLoss*wet // the braking zones start earlier in the wet
 	if p.PlanGrip > 0 {
 		grip *= p.PlanGrip
 	}

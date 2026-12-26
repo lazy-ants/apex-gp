@@ -105,6 +105,7 @@ type Car struct {
 	Gear      int
 	RPM       float64
 	Wear      float64 // 0 (new) to 1 (finished); grip falls as it grows
+	Wet       float64 // 0 (dry) to 1 (soaked): a wet road costs a third of the grip
 	Surf      Surface
 	Lateral   float64 // metres from the centre line
 	Hit       float64 // speed of the last barrier hit, m/s; reset by the caller
@@ -122,6 +123,9 @@ type Car struct {
 }
 
 // NewCar puts a car at rest.
+// WetGripLoss is the share of grip a soaked road takes away.
+const WetGripLoss = 0.3
+
 func NewCar(p Params, pos Vec, heading float64) *Car {
 	return &Car{P: p, Pos: pos, Heading: heading, Gear: 1, Assist: true, Stability: true}
 }
@@ -202,7 +206,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	}
 	c.DRSOpen = p.HasDRS && in.DRS && math.Abs(c.Steer) < 0.15 && c.Brake < 0.05 && c.Throttle > 0.9 && c.Vx > 40
 
-	grip := p.Mu * (1 - 0.25*c.Wear)
+	grip := p.Mu * (1 - 0.25*c.Wear) * (1 - WetGripLoss*c.Wet)
 	c.Tyre = 1 - 0.25*c.Wear
 	drag, down := p.Drag, p.Down
 	if c.DRSOpen {

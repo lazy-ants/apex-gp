@@ -178,3 +178,32 @@ func TestElectricCarsHaveOneSpeedAndShowARange(t *testing.T) {
 		}
 	}
 }
+
+func TestAWetRoadIsSlowerToStopAndTheDriverAllowsForIt(t *testing.T) {
+	stop := func(wet float64) float64 {
+		c := NewCar(RearEngineParams(), Vec{}, 0)
+		c.Wet = wet
+		c.Vx = 60
+		d := 0.0
+		for i := 0; i < 240*20 && c.Vx > 0.5; i++ {
+			c.Step(1.0/240, Controls{Brake: 1}, OnTrack)
+			d += c.Vx / 240
+		}
+		return d
+	}
+	dry, wet := stop(0), stop(1)
+	if wet < dry*1.2 {
+		t.Fatalf("braking on a wet road should take clearly longer: %.0f m dry, %.0f m wet", dry, wet)
+	}
+	for _, id := range []string{"apex", "monza", "interlagos"} {
+		if c, err := CircuitByID(id); err == nil {
+			r := NewRaceWith(c.Build(), 3, 1, RearEngineParams())
+			r.Car.Wet = 1
+			r.Begin()
+			driveRace(r, NewDriver(0.9), 400)
+			if r.Phase() != PhaseFinished || r.best == 0 {
+				t.Errorf("%s: the built-in driver should still finish a lap in the wet", id)
+			}
+		}
+	}
+}
