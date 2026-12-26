@@ -86,9 +86,14 @@ func NewRace(seed uint64, laps int) *Race { return NewRaceOn(NewCircuit(), seed,
 
 // NewRaceOn is NewRace on a chosen track.
 func NewRaceOn(t *Track, seed uint64, laps int) *Race {
+	return NewRaceWith(t, seed, laps, DefaultParams())
+}
+
+// NewRaceWith starts a race with a chosen car.
+func NewRaceWith(t *Track, seed uint64, laps int, p Params) *Race {
 	r := &Race{Track: t, Laps: laps, rng: rand.New(rand.NewPCG(seed, 7)), phase: PhaseReady}
 	start := t.Pts[0].Sub(t.Tan[0].Scale(gridDistance))
-	r.Car = NewCar(DefaultParams(), start, math.Atan2(t.Tan[0].Y, t.Tan[0].X))
+	r.Car = NewCar(p, start, math.Atan2(t.Tan[0].Y, t.Tan[0].X))
 	pr := t.Project(start, -1)
 	r.hint = pr.Idx
 	r.prevS = pr.S

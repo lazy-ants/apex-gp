@@ -1,0 +1,133 @@
+package sim
+
+import (
+	"math"
+	"testing"
+)
+
+func TestEveryCarHasADistinctCharacter(t *testing.T) {
+	cars := Cars()
+	if len(cars) < 4 || cars[0].ID != "gt" {
+		t.Fatalf("the menu starts with the GT coupe and offers several cars, got %d", len(cars))
+	}
+	seen := map[string]bool{}
+	for _, c := range cars {
+		if seen[c.ID] || c.Name == "" || c.Blurb == "" {
+			t.Fatalf("car %q: ids are unique and every car has a name and a blurb", c.ID)
+		}
+		seen[c.ID] = true
+		if got, err := CarByID(c.ID); err != nil || got.Name != c.Name {
+			t.Fatalf("CarByID(%q) = %v, %v", c.ID, got.Name, err)
+		}
+	}
+	if _, err := CarByID("nope"); err == nil {
+		t.Fatal("an unknown id is an error")
+	}
+}
+
+func TestEveryCarAccelerationAndTopSpeedAreBelievable(t *testing.T) {
+	want := map[string][4]float64{ // 0-100 min/max seconds, top speed min/max km/h
+		"gt":     {3.0, 4.8, 285, 325},
+		"hatch":  {4.8, 8.5, 205, 240},
+		"muscle": {3.0, 4.8, 255, 305},
+		"super":  {2.2, 3.4, 320, 365},
+	}
+	for _, spec := range Cars() {
+		w := want[spec.ID]
+		c := NewCar(spec.Params, Vec{}, 0)
+		var t100 float64
+		for i := 0; i < 240*60; i++ {
+			c.Step(1.0/240, Controls{Throttle: 1}, OnTrack)
+			if t100 == 0 && c.Vx >= 100/3.6 {
+				t100 = float64(i) / 240
+			}
+		}
+		top := c.Vx * 3.6
+		if t100 < w[0] || t100 > w[1] {
+			t.Errorf("%s: 0-100 km/h in %.1f s, want %.1f to %.1f", spec.ID, t100, w[0], w[1])
+		}
+		if top < w[2] || top > w[3] {
+			t.Errorf("%s: top speed %.0f km/h, want %.0f to %.0f", spec.ID, top, w[2], w[3])
+		}
+	}
+}
+
+func TestEveryCarBrakesAndCornersWithinHumanLimits(t *testing.T) {
+	for _, spec := range Cars() {
+		c := NewCar(spec.Params, Vec{}, 0)
+		c.Vx = 200 / 3.6
+		dist := 0.0
+		for i := 0; i < 240*20 && c.Vx > 0.2; i++ {
+			c.Step(1.0/240, Controls{Brake: 1}, OnTrack)
+			dist += c.Vx / 240
+		}
+		if dist < 90 || dist > 190 {
+			t.Errorf("%s: 200 km/h to a stop in %.0f m", spec.ID, dist)
+		}
+		d := NewCar(spec.Params, Vec{}, 0)
+		d.Vx = 25
+		peak := 0.0
+		for i := 0; i < 240*4; i++ {
+			d.Step(1.0/240, Controls{Steer: 1, Throttle: 0.4}, OnTrack)
+			peak = math.Max(peak, math.Abs(d.AccY))
+		}
+		if g := peak / gravity; g < 0.8 || g > 2.1 {
+			t.Errorf("%s: %.2f g in a steady corner", spec.ID, g)
+		}
+	}
+}
+
+func TestEveryCarLapsACircuit(t *testing.T) {
+	c, err := CircuitByID("apex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, spec := range Cars() {
+		r := NewRaceWith(c.Build(), 1, 1, spec.Params)
+		d := NewDriver(0.9)
+		r.Begin()
+		for i := 0; i < 60*400 && r.Phase() != PhaseFinished; i++ {
+			in := Controls{}
+			if r.Phase() == PhaseRacing {
+				in = d.Drive(r.Track, r.Car)
+			}
+			r.Step(1.0/60, in)
+		}
+		if v := r.View(); r.Phase() != PhaseFinished || v.Best <= 0 {
+			t.Errorf("%s: the built-in driver did not set a valid lap (best %.1f)", spec.ID, v.Best)
+		} else {
+			t.Logf("%s: %.1f s", spec.ID, v.Best)
+		}
+	}
+}
+
+func TestSlowerCarsTakeLongerAround(t *testing.T) {
+	lap := func(id string) float64 {
+		spec, _ := CarByID(id)
+		c, _ := CircuitByID("apex")
+		r := NewRaceWith(c.Build(), 1, 1, spec.Params)
+		d := NewDriver(0.9)
+		r.Begin()
+		for i := 0; i < 60*400 && r.Phase() != PhaseFinished; i++ {
+			in := Controls{}
+			if r.Phase() == PhaseRacing {
+				in = d.Drive(r.Track, r.Car)
+			}
+			r.Step(1.0/60, in)
+		}
+		return r.View().Best
+	}
+	if h, s := lap("hatch"), lap("super"); !(s < h) {
+		t.Fatalf("the supercar (%.1f s) must lap faster than the hot hatch (%.1f s)", s, h)
+	}
+}
+
+func TestSteeringWhileLaunchingStillMoves(t *testing.T) {
+	for _, spec := range Cars() {
+		c := NewCar(spec.Params, Vec{}, 0)
+		run(c, 3, Controls{Throttle: 1, Steer: 1}, OnTrack)
+		if c.Vx < 8 {
+			t.Errorf("%s: full lock and full throttle from rest reached only %.1f m/s in three seconds", spec.ID, c.Vx)
+		}
+	}
+}

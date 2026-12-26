@@ -23,7 +23,13 @@ func main() {
 				t = c.Build()
 			}
 		}
-		race = sim.NewRaceOn(t, uint64(args[0].Float()), args[1].Int())
+		p := sim.DefaultParams()
+		if len(args) > 3 && args[3].Type() == js.TypeString {
+			if c, err := sim.CarByID(args[3].String()); err == nil {
+				p = c.Params
+			}
+		}
+		race = sim.NewRaceWith(t, uint64(args[0].Float()), args[1].Int(), p)
 		return nil
 	}))
 	// circuits() lists the tracks for the menu.
@@ -36,6 +42,20 @@ func main() {
 		var list []item
 		for _, c := range sim.Circuits() {
 			list = append(list, item{c.ID, c.Name, c.Inspired})
+		}
+		return marshal(list)
+	}))
+	// cars() lists the cars for the menu.
+	js.Global().Set("cars", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		type item struct {
+			ID    string `json:"id"`
+			Name  string `json:"name"`
+			Blurb string `json:"blurb"`
+			Gears int    `json:"gears"`
+		}
+		var list []item
+		for _, c := range sim.Cars() {
+			list = append(list, item{c.ID, c.Name, c.Blurb, len(c.Params.ShiftSpeeds) + 1})
 		}
 		return marshal(list)
 	}))
