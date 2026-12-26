@@ -261,6 +261,10 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	if c.Vx < 0 {
 		dir = -1
 	}
+	// The last two m/s ease off like a real car's brakes settling as it stops, instead of
+	// a full-strength deceleration that ends in a wall. The clamp below still guarantees
+	// the car stops and never rolls the other way.
+	brakeTotal *= 0.18 + 0.82*clamp(math.Abs(c.Vx)/2.2, 0, 1)
 	if math.Abs(c.Vx) < 0.3 {
 		brakeTotal = math.Min(brakeTotal, math.Abs(c.Vx)*p.Mass/dt)
 	}
