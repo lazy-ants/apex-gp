@@ -341,6 +341,17 @@ if (/iPhone|iPod/.test(navigator.userAgent) && !canFull && !navigator.standalone
 }
 $("go").onclick = startRace;
 $("again").onclick = restart;
+// Back to the start screen to change track, car or settings. The record's ghost is reloaded with the new race.
+function toMenu() {
+  clearTimeout(finishTimer);
+  $("pause").hidden = true; $("results").hidden = true; $("hud").hidden = true; $("menu").hidden = false;
+  started = false; running = false; paused = false;
+  for (const k in pad) pad[k] = false; keys.clear();
+  newRaceNow(); fx.smoke.life.fill(0); fx.glow.life.fill(0); fx.skids.clear();
+  world.setLights(0);
+  showRecords();
+}
+$("pauseMenu").onclick = toMenu; $("resultsMenu").onclick = toMenu; $("pauseRestart").onclick = restart;
 addEventListener("resize", resize);
 
 // ---- the camera --------------------------------------------------------------------
