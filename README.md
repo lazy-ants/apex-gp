@@ -33,17 +33,18 @@ Your best lap on every circuit and car is saved in the browser (local storage, n
 
 ## How to play
 
-Pick the number of laps, the light (day, golden hour, night), the graphics quality and a paint colour, then start. Quality is on Auto by default: it starts at the top and steps down by itself if the frame rate cannot be held. Five red lights come on one by one and go out after a random hold. Move before they go out and you get a five second penalty.
+Each visit starts on a random circuit. On the start screen and on the pause screen the left and right arrows change the track and up and down change the car (a change made while paused restarts the race when you resume). Pick the number of laps, the light (day, golden hour, night), the graphics quality and a paint colour, then start. Quality is on Auto by default: it starts at the top and steps down by itself if the frame rate cannot be held. Five red lights come on one by one and go out after a random hold. Move before they go out and you get a five second penalty.
 
-The lap is void if all four wheels leave the white line. Cut a corner like that and the lap time is deleted. The best valid lap becomes your ghost, and the bar under the lap timer shows live whether you are ahead or behind it.
+There are no track-limit rules: every lap counts, whether or not you touched the barrier. After your first lap the best lap so far becomes your ghost ("GHOST ON"), and the bar under the lap timer shows live whether you are ahead or behind it. The ghost is saved as the record for the next visit.
 
 | Control | Keyboard | Touch |
 | --- | --- | --- |
 | Steer | ← → or A D | on-screen arrows |
-| Throttle / brake | ↑ ↓ or W S, Space also brakes | GAS / BRAKE |
-| Reverse | hold the brake at a standstill | hold BRAKE |
+| Throttle / brake | ↑ and W, ↓ and S | GAS / BRAKE |
+| Brake only | Space | |
+| Reverse | hold ↓ or S at a standstill (Space never reverses) | hold BRAKE |
 | Handbrake (starts a drift) | Shift or X | HAND |
-| Camera, light, pause, restart | C, T, P, R | buttons |
+| Camera (chase, far), light, pause, restart | C, T, P, R | buttons |
 | Back to the menu (change track, car, settings) | P, then "Back to the menu" | ⏸, then "Back to the menu" |
 
 On a gamepad: left stick steers, right trigger is the throttle, left trigger or A brakes, B is the handbrake, Start pauses and resumes.
@@ -59,7 +60,7 @@ The rules live in Go (`internal/sim`) and run in the browser as WebAssembly. The
 - Tyres with a friction circle, load-sensitive cornering stiffness and weight transfer, so braking loads the front axle and acceleration loads the rear.
 - Downforce and drag grow with the square of speed. The coupe has a fixed rear wing; the open-wheel parameter set the first tests were written against is kept as a test extreme.
 - A six-speed gearbox with shift points, engine revs and a traction control that can be assisted or not.
-- Reverse: hold the brake for a third of a second at a standstill and the car backs up (to 43 km/h). Releasing the brake stops it; the throttle brakes it first.
+- Reverse: hold the back key (↓ or S) for a third of a second at a standstill and the car backs up (to 43 km/h). The space bar only brakes and never reverses. Releasing the key stops the car; the throttle brakes it first. The brake pedal always wins over the throttle.
 - A stability assist for the human driver: the brakes ease off while the wheel is turned, so braking in a corner still turns the car, and the front wheels steer into a big slide by themselves. The built-in driver does not use it.
 - Drifting: the handbrake takes most of the rear grip. A slide over about ten degrees at more than 36 km/h scores points, the multiplier grows every two seconds, and a straight spell or a wall ends it (a wall banks nothing).
 - Tyre wear: grip falls by up to a quarter over a long race.
@@ -93,7 +94,7 @@ make smoke    # checks the trimmed three.js bundle, then loads the built wasm in
 
 ## Tests
 
-The Go tests check the physics against things a driver would notice: 0 to 100 km/h and top speed for each of the four cars, braking distances, cornering grip, that the brakes ease off at the end of a stop, reverse gear, the stability assist, drifts and drift scoring, escaping from the grass, that the open-wheel test car still opens and closes its DRS at the right moments, saved records (and that damaged ones are refused), a fuzz test of random inputs in every car on every circuit, that the barrier stops the car, that lap and sector times add up, that a cut voids the lap, and that races are repeatable. Every circuit is checked to be a closed loop with drivable corners and no stretch of road that comes within barrier distance of another, and the built-in driver must finish a valid lap on each. CI also builds the WebAssembly module, checks that the trimmed three.js has every class the page uses, and runs Node tests of the built game, of the synthesised engine loops and of the records.
+The Go tests check the physics against things a driver would notice: 0 to 100 km/h and top speed for each of the four cars, braking distances, cornering grip, that the brakes ease off at the end of a stop, reverse gear, the stability assist, drifts and drift scoring, escaping from the grass, that the open-wheel test car still opens and closes its DRS at the right moments, saved records (and that damaged ones are refused), a fuzz test of random inputs in every car on every circuit, that the barrier stops the car, that lap and sector times add up, that leaving the track does not void a lap, that the whole body of the car (not just its centre) stops at the barrier, and that races are repeatable. Every circuit is checked to be a closed loop with drivable corners and no stretch of road that comes within barrier distance of another, and the built-in driver must finish a valid lap on each. CI also builds the WebAssembly module, checks that the trimmed three.js has every class the page uses, and runs Node tests of the built game, of the synthesised engine loops and of the records.
 
 ## Credits
 
