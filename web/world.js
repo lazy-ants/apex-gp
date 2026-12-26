@@ -322,7 +322,8 @@ export class World {
   }
 
   buildGantry() {
-    const hw = this.tv.halfWidth;
+    // The posts stand behind the barrier: the car cannot reach them, so it never drives through one.
+    const W = this.tv.wall + 1;
     const g = new THREE.Group();
     const p = this.pts[0], t = this.tan[0];
     g.position.copy(toScene(p.x, p.y, 0));
@@ -330,17 +331,18 @@ export class World {
     const steel = new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.5, metalness: 0.5 });
     for (const s of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.7, 8.4, 0.7), steel);
-      post.position.set(0, 4.2, s * (hw + 2.2)); post.castShadow = true; g.add(post);
+      post.position.set(0, 4.2, s * W); post.castShadow = true; g.add(post);
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, (hw + 2.2) * 2 + 1.4), steel);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, W * 2 + 1.4), steel);
     beam.position.set(0, 8.2, 0); beam.castShadow = true; g.add(beam);
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry((hw + 2.2) * 2 + 1.4, 1.6), new THREE.MeshBasicMaterial({
-      map: canvasTexture(1024, 128, (c, w, h) => {
+    const bannerTex = canvasTexture(1024, 128, (c, w, h) => {
         c.fillStyle = "#101319"; c.fillRect(0, 0, w, h);
         c.fillStyle = "#fff"; c.font = "900 80px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
         c.fillText("APEX  GP", w / 2, h / 2 + 4);
         c.fillStyle = "#d9262b"; c.fillRect(0, h - 10, w, 10);
-      }, false) }));
+      }, true);
+    bannerTex.repeat.set(Math.max(1, Math.round((W * 2 + 1.4) / 12.8)), 1); // the lettering keeps its proportions on the wide beam
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(W * 2 + 1.4, 1.6), new THREE.MeshBasicMaterial({ map: bannerTex }));
     panel.position.set(-0.71, 8.2, 0); panel.rotation.y = -Math.PI / 2; g.add(panel);
     const panel2 = panel.clone(); panel2.position.x = 0.71; panel2.rotation.y = Math.PI / 2; g.add(panel2);
     // Five pods of lights, each with a lit and an unlit state.
