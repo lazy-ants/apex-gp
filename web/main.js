@@ -274,6 +274,15 @@ function readInput() {
   }
   return [clamp(steer, -1, 1), thr, brk, hb];
 }
+// The Start button (9) pauses and resumes, like P. It is read here, every frame, because
+// the race input is not read while the game is paused.
+let startHeld = false;
+function pollGamepadMenu() {
+  const gp = (navigator.getGamepads && [...navigator.getGamepads()].find(Boolean)) || null;
+  const down = !!(gp && gp.buttons[9] && gp.buttons[9].pressed);
+  if (down && !startHeld && world && car) { paused ? resume() : pause(); }
+  startHeld = down;
+}
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts such as Cmd+F or Cmd+L are not game keys
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
@@ -569,6 +578,7 @@ function speedLines(c, t) {
 const FIXED = 1 / 60;
 function frame(now) {
   requestAnimationFrame(frame);
+  pollGamepadMenu();
   if (!world) return;
   const dt = Math.min((now - last) / 1000 || 0, 0.1); last = now;
   const active = started && running && !paused && !portrait.matches;

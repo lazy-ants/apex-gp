@@ -45,6 +45,8 @@ The lap is void if all four wheels leave the white line. Cut a corner like that 
 | Handbrake (starts a drift) | Shift or X | HAND |
 | Camera, light, pause, restart | C, T, P, R | buttons |
 | Back to the menu (change track, car, settings) | P, then "Back to the menu" | ⏸, then "Back to the menu" |
+
+On a gamepad: left stick steers, right trigger is the throttle, left trigger or A brakes, B is the handbrake, Start pauses and resumes.
 | Sound, full screen | M, F | buttons |
 
 A game pad works too. On a phone the game wants landscape orientation.
