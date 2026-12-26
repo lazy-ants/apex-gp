@@ -95,6 +95,7 @@ async function boot() {
   circuitList = JSON.parse(window.circuits());
   carList = JSON.parse(window.cars());
   if (!carList.some(c => c.id === settings.car)) settings.car = carList[0].id;
+  sound.setCar(settings.car);
   if (!circuitList.some(c => c.id === settings.track)) settings.track = circuitList[0].id;
   const fromHash = new URLSearchParams(location.search).get("track");
   if (circuitList.some(c => c.id === fromHash)) settings.track = fromHash;
@@ -218,6 +219,7 @@ function swapCar() {
   newRaceNow();
   world.scene.remove(car.root, ghost.root);
   disposeModel(car.root); disposeModel(ghost.root);
+  sound.setCar(settings.car);
   car = new CarModel(settings.livery, settings.car);
   ghost = makeGhost();
   addHeadlights();
