@@ -29,7 +29,7 @@ export function engineLoop(ctx, rpm) {
 }
 
 export class Sound {
-  constructor() { this.ctx = null; this.muted = localStorage.getItem("apex-gp-muted") === "1"; this.prevThrottle = 0; }
+  constructor() { this.ctx = null; this.muted = (() => { try { return localStorage.getItem("apex-gp-muted") === "1"; } catch { return false; } })(); this.prevThrottle = 0; }
 
   start() {
     if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
@@ -75,7 +75,7 @@ export class Sound {
   }
 
   setMuted(m) {
-    this.muted = m; localStorage.setItem("apex-gp-muted", m ? "1" : "0");
+    this.muted = m; try { localStorage.setItem("apex-gp-muted", m ? "1" : "0"); } catch { /* not saved */ }
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.05);
   }
 

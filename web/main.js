@@ -5,23 +5,30 @@ import { Effects } from "./fx.js";
 import { Sound } from "./sound.js";
 import { Post } from "./post.js";
 import { loadSky } from "./assets.js";
-import { addLap, bestOf, lapsOf, saveBest, summary } from "./records.js";
+import { addLap, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
 
 const $ = id => document.getElementById(id);
+// Storage can be blocked (some private modes) or full: the game must run either way.
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, String(v)); } catch { /* not saved */ } },
+};
+const storage = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) };
+const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
 const touchUI = matchMedia("(pointer: coarse)").matches;
 const portrait = matchMedia("(pointer: coarse) and (orientation: portrait)");
-const fmt = t => (t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, "0")}` : "--");
+const fmt = t => (t > 0 ? fmtTime(t) : "--");
 let hadRecord = false;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 const settings = {
-  laps: +(localStorage.getItem("apex-gp-laps") || 3),
-  time: localStorage.getItem("apex-gp-time") || "golden",
-  car: localStorage.getItem("apex-gp-car") || "gt",
-  livery: +(localStorage.getItem("apex-gp-livery") || 0),
-  quality: localStorage.getItem("apex-gp-quality") || "auto",
-  track: localStorage.getItem("apex-gp-track") || "monza",
+  laps: pick(+store.get("apex-gp-laps"), [1, 3, 5], 3),
+  time: store.get("apex-gp-time") || "golden",
+  car: store.get("apex-gp-car") || "gt",
+  livery: Math.max(0, Math.min(+store.get("apex-gp-livery") | 0, LIVERIES.length - 1)),
+  quality: store.get("apex-gp-quality") || "auto",
+  track: store.get("apex-gp-track") || "monza",
 };
 let circuitList = [];
 
@@ -137,7 +144,7 @@ function newRaceNow() {
   window.autopilot(location.hash === "#autopilot"); // a demo mode: the built-in driver races
   tv = JSON.parse(window.track());
   // The saved record of this circuit and car becomes the lap to beat, and its ghost races with you.
-  const saved = bestOf(localStorage, settings.track, settings.car);
+  const saved = bestOf(storage, settings.track, settings.car);
   hadRecord = !!saved && window.loadBestLap(JSON.stringify(saved));
   prev = cur = JSON.parse(window.step(0, 0, 0, 0, false));
   lapTimes = []; voidLaps = new Set(); lastLapNo = 1; bestEver = hadRecord ? saved.time : 0;
@@ -174,19 +181,19 @@ function chips(host, items, selected, onPick) {
 }
 function buildMenu() {
   chips($("trackChoices"), circuitList.map(c => [c.id, c.name]), settings.track, v => {
-    settings.track = v; localStorage.setItem("apex-gp-track", v); newRaceNow(); buildScene(); showTrackNote();
+    settings.track = v; store.set("apex-gp-track", v); newRaceNow(); buildScene(); showTrackNote();
   });
   showTrackNote();
-  chips($("carChoices"), carList.map(c => [c.id, c.name]), settings.car, v => { settings.car = v; localStorage.setItem("apex-gp-car", v); swapCar(); });
+  chips($("carChoices"), carList.map(c => [c.id, c.name]), settings.car, v => { settings.car = v; store.set("apex-gp-car", v); swapCar(); });
   showCarNote();
   showRecords();
-  chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; localStorage.setItem("apex-gp-laps", v); newRaceNow(); });
-  chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; localStorage.setItem("apex-gp-time", v); world.setTime(v); applyNight(); });
+  chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; store.set("apex-gp-laps", v); newRaceNow(); });
+  chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; store.set("apex-gp-time", v); world.setTime(v); applyNight(); });
   chips($("qualityChoices"), [["auto", "Auto"], ...QUALITY.map((q, i) => [String(i), q.name])], settings.quality, v => {
-    settings.quality = v; localStorage.setItem("apex-gp-quality", v);
+    settings.quality = v; store.set("apex-gp-quality", v);
     qAuto = v === "auto"; qLevel = qAuto ? 0 : +v; qBad = 0; applyQuality();
   });
-  chips($("liveryChoices"), LIVERIES.map((l, i) => [i, l.name]), settings.livery, v => { settings.livery = v; localStorage.setItem("apex-gp-livery", v); car.setLivery(v); });
+  chips($("liveryChoices"), LIVERIES.map((l, i) => [i, l.name]), settings.livery, v => { settings.livery = v; store.set("apex-gp-livery", v); car.setLivery(v); });
   applyNight();
 }
 function showCarNote() {
@@ -259,7 +266,7 @@ addEventListener("keydown", e => {
   else if (k === "r") restart();
   else if (k === "c") camMode = (camMode + 1) % 3;
   else if (k === "t") cycleTime();
-  else if (k === "l") { settings.livery = (settings.livery + 1) % LIVERIES.length; car.setLivery(settings.livery); localStorage.setItem("apex-gp-livery", settings.livery); }
+  else if (k === "l") { settings.livery = (settings.livery + 1) % LIVERIES.length; car.setLivery(settings.livery); store.set("apex-gp-livery", settings.livery); }
   else if (k === "m") setMuted(!sound.muted);
   else if (k === "f") toggleFull();
   else if (k === "p" || e.key === "Escape") { paused ? resume() : pause(); }
@@ -269,7 +276,7 @@ addEventListener("blur", () => keys.clear());
 function cycleTime() {
   const names = Object.keys(TIMES);
   settings.time = names[(names.indexOf(settings.time) + 1) % names.length];
-  localStorage.setItem("apex-gp-time", settings.time);
+  store.set("apex-gp-time", settings.time);
   world.setTime(settings.time); applyNight();
 }
 function hold(id, key) {
@@ -411,25 +418,25 @@ function handle(e, c) {
     case "best": {
       message(`${hadRecord ? "NEW RECORD" : "NEW BEST LAP"}  ${fmt(e.value)}`, "good", 2600); bestEver = e.value;
       const lap = window.bestLap();
-      if (lap && saveBest(localStorage, settings.track, settings.car, JSON.parse(lap))) hadRecord = true;
+      if (lap && saveBest(storage, settings.track, settings.car, JSON.parse(lap))) hadRecord = true;
       break;
     }
-    case "lap": if (!voidLaps.has(lastLapNo)) addLap(localStorage, settings.track, settings.car, e.value); lapTimes.push(e.value); lastLapNo += 1; $("laptime").classList.remove("bad"); break;
+    case "lap": if (!voidLaps.has(lastLapNo)) addLap(storage, settings.track, settings.car, e.value); lapTimes.push(e.value); lastLapNo += 1; $("laptime").classList.remove("bad"); break;
     case "finish": finish(); break;
   }
 }
 // The five fastest valid laps on this circuit with this car, kept between visits.
 function topLapsHtml() {
-  const laps = lapsOf(localStorage, settings.track, settings.car);
+  const laps = lapsOf(storage, settings.track, settings.car);
   if (!laps.length) return "";
   const rows = laps.map((l, i) => `<tr><td>${i + 1}</td><td class="${i === 0 ? "bestlap" : ""}">${fmt(l.t)}</td></tr>`).join("");
   return `<table class="top"><tr><th colspan="2">Your fastest laps here</th></tr>${rows}</table>`;
 }
 // The record under the menu, and the list of every record set so far.
 function showRecords() {
-  const rec = bestOf(localStorage, settings.track, settings.car);
+  const rec = bestOf(storage, settings.track, settings.car);
   $("recordNote").textContent = rec ? `Your record: ${fmt(rec.time)}. Its ghost races with you.` : "No record yet: set a lap and its ghost will race with you next time.";
-  const rows = summary(localStorage, circuitList, carList);
+  const rows = summary(storage, circuitList, carList);
   $("recordList").innerHTML = rows.length
     ? `<table class="top">${rows.map(r => `<tr><td>${r.track}</td><td>${r.car}</td><td>${fmt(r.time)}</td></tr>`).join("")}</table>`
     : "Nothing yet.";

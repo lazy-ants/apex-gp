@@ -7,8 +7,18 @@ export const recordKey = (track, car) => `${track}|${car}`;
 
 export function loadAll(storage) {
   try {
-    const all = JSON.parse(storage.getItem(KEY) || "{}");
-    return all && typeof all === "object" && !Array.isArray(all) ? all : {};
+    const raw = JSON.parse(storage.getItem(KEY) || "{}");
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    // Whatever is stored may have been edited or damaged: keep only what is well formed.
+    const all = {};
+    for (const [k, rec] of Object.entries(raw)) {
+      if (!rec || typeof rec !== "object") continue;
+      const laps = Array.isArray(rec.laps) ? rec.laps.filter(l => l && Number.isFinite(l.t) && l.t > 0) : [];
+      const b = rec.best;
+      const best = b && Number.isFinite(b.time) && b.time > 0 && Array.isArray(b.trace) && Array.isArray(b.poses) ? b : undefined;
+      all[k] = { laps, ...(best ? { best, at: rec.at } : {}) };
+    }
+    return all;
   } catch { return {}; }
 }
 
@@ -55,6 +65,6 @@ export function summary(storage, tracks, cars) {
 }
 
 export function fmtTime(t) {
-  const m = Math.floor(t / 60), s = t - m * 60;
-  return `${m}:${s.toFixed(3).padStart(6, "0")}`;
+  const ms = Math.round(t * 1000), m = Math.floor(ms / 60000);
+  return `${m}:${((ms - m * 60000) / 1000).toFixed(3).padStart(6, "0")}`;
 }

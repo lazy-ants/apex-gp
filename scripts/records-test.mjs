@@ -32,6 +32,22 @@ assert.deepEqual(rows.map(r => [r.track, r.car, r.time]), [["Parco Reale", "GT C
 assert.equal(recordKey("a", "b"), "a|b");
 assert.equal(fmtTime(83.0456), "1:23.046");
 assert.equal(fmtTime(59.9), "0:59.900");
+assert.equal(fmtTime(59.9996), "1:00.000", "rounding carries into the minute instead of printing 0:60.000");
+assert.equal(fmtTime(119.9999), "2:00.000");
+
+// Damaged or hand-edited records are cleaned, not trusted.
+const dirty = fake();
+dirty.setItem("apex-gp-records-v1", JSON.stringify({
+  "a|b": { laps: "nope", best: { time: "x" } },
+  "c|d": { laps: [{ t: 90, at: 1 }, { t: "bad" }, null], best: { time: 90, trace: [0], poses: [0] } },
+  "e|f": 5,
+}));
+const cleaned = loadAll(dirty);
+assert.deepEqual(cleaned["a|b"], { laps: [] });
+assert.deepEqual(cleaned["c|d"].laps, [{ t: 90, at: 1 }]);
+assert.equal(cleaned["c|d"].best.time, 90);
+assert.equal("e|f" in cleaned, false);
+assert.doesNotThrow(() => addLap(dirty, "a", "b", 80), "adding a lap to a damaged record works");
 
 // A full storage must not throw into the game.
 const full = { getItem: () => null, setItem: () => { throw new Error("quota"); } };
