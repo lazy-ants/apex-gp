@@ -5,10 +5,14 @@ import (
 	"testing"
 )
 
+// allCars is every car the physics is checked with: the menu and the older extremes.
+func allCars() []CarSpec { return append(Cars(), OtherCars()...) }
+
 func TestEveryCarHasADistinctCharacter(t *testing.T) {
-	cars := Cars()
-	if len(cars) < 4 || cars[0].ID != "gt" {
-		t.Fatalf("the menu starts with the GT coupe and offers several cars, got %d", len(cars))
+	cars := allCars()
+	menu := Cars()
+	if len(menu) != 3 || menu[0].ID != "rear" || menu[1].ID != "ev" || menu[2].ID != "evgt" {
+		t.Fatalf("the menu offers the rear-engine sport and the two electric cars, got %v", menu)
 	}
 	seen := map[string]bool{}
 	for _, c := range cars {
@@ -35,7 +39,7 @@ func TestEveryCarAccelerationAndTopSpeedAreBelievable(t *testing.T) {
 		"evgt":   {2.4, 3.8, 240, 275},
 		"super":  {2.2, 3.4, 320, 365},
 	}
-	for _, spec := range Cars() {
+	for _, spec := range allCars() {
 		w := want[spec.ID]
 		c := NewCar(spec.Params, Vec{}, 0)
 		var t100 float64
@@ -56,7 +60,7 @@ func TestEveryCarAccelerationAndTopSpeedAreBelievable(t *testing.T) {
 }
 
 func TestEveryCarBrakesAndCornersWithinHumanLimits(t *testing.T) {
-	for _, spec := range Cars() {
+	for _, spec := range allCars() {
 		c := NewCar(spec.Params, Vec{}, 0)
 		c.Vx = 200 / 3.6
 		dist := 0.0
@@ -85,7 +89,7 @@ func TestEveryCarLapsACircuit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, spec := range Cars() {
+	for _, spec := range allCars() {
 		r := NewRaceWith(c.Build(), 1, 1, spec.Params)
 		d := NewDriver(0.9)
 		r.Begin()
@@ -126,7 +130,7 @@ func TestSlowerCarsTakeLongerAround(t *testing.T) {
 }
 
 func TestSteeringWhileLaunchingStillMoves(t *testing.T) {
-	for _, spec := range Cars() {
+	for _, spec := range allCars() {
 		c := NewCar(spec.Params, Vec{}, 0)
 		run(c, 3, Controls{Throttle: 1, Steer: 1}, OnTrack)
 		if c.Vx < 8 {

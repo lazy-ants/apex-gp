@@ -33,7 +33,7 @@ func stopProfile(p Params, v0 float64) (maxJerk, lastDecel float64) {
 }
 
 func TestBrakingToAStopIsNotAbrupt(t *testing.T) {
-	for _, spec := range Cars() {
+	for _, spec := range allCars() {
 		jerk, last := stopProfile(spec.Params, 30)
 		// Before the fix the car braked at full strength (about 9 m/s^2) right up to the
 		// stop and then dropped to zero in one step, which is felt as a jolt.
@@ -47,7 +47,7 @@ func TestBrakingToAStopIsNotAbrupt(t *testing.T) {
 }
 
 func TestBrakingStillStopsTheCar(t *testing.T) {
-	for _, spec := range Cars() {
+	for _, spec := range allCars() {
 		c := NewCar(spec.Params, Vec{}, 0)
 		c.Vx = 30
 		run(c, 8, Controls{Brake: 1}, OnTrack)

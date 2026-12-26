@@ -10,7 +10,7 @@ import (
 // finite and sane, and the car must never leave the barrier.
 func TestRandomDrivingKeepsTheStateSane(t *testing.T) {
 	for _, circuit := range Circuits() {
-		for _, spec := range Cars() {
+		for _, spec := range allCars() {
 			rng := rand.New(rand.NewPCG(7, uint64(len(spec.ID))))
 			r := NewRaceWith(circuit.Build(), 5, 3, spec.Params)
 			r.Begin()

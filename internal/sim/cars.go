@@ -10,24 +10,32 @@ type CarSpec struct {
 	Params Params
 }
 
-// Cars lists the cars to choose from. All of them are invented: the numbers describe
-// a kind of car (a grand tourer, a hot hatch, a muscle car, a mid-engined supercar),
-// not a particular model. The first one is the default.
+// Cars lists the cars in the menu: a rear-engine sports coupe, a heavy electric sedan with
+// hypercar acceleration and an electric GT. All are invented: the numbers describe a kind of
+// car, not a particular model. The first one is the default.
 func Cars() []CarSpec {
 	return []CarSpec{
-		{"gt", "GT Coupe", "Balanced and forgiving. A good first car.", DefaultParams()},
-		{"hatch", "Hot Hatch", "Light and nimble, but short of power on the straights.", HatchParams()},
-		{"muscle", "Muscle", "Huge power, heavy, and a tail that likes to step out.", MuscleParams()},
 		{"rear", "Rear-engine Sport", "A classic rear-engined coupe: huge traction, a light nose, and a tail that swings if you lift mid-corner.", RearEngineParams()},
 		{"ev", "Electric Sedan", "A heavy four-door with hypercar acceleration: all-wheel drive, one speed, silent punch.", ElectricSedanParams()},
 		{"evgt", "Electric GT", "A quick all-wheel-drive electric sports saloon: strong launches, composed in the corners.", ElectricGTParams()},
+	}
+}
+
+// OtherCars are the cars that used to be in the menu. They stay as extremes for the tests
+// (a light and underpowered hatch, a tail-happy muscle car, a downforce supercar) and as
+// the GT coupe that DefaultParams describes.
+func OtherCars() []CarSpec {
+	return []CarSpec{
+		{"gt", "GT Coupe", "Balanced and forgiving.", DefaultParams()},
+		{"hatch", "Hot Hatch", "Light and nimble, but short of power on the straights.", HatchParams()},
+		{"muscle", "Muscle", "Huge power, heavy, and a tail that likes to step out.", MuscleParams()},
 		{"super", "Supercar", "Fast and glued to the road, with grip to match the speed.", SuperParams()},
 	}
 }
 
 // CarByID finds a car by its menu id.
 func CarByID(id string) (CarSpec, error) {
-	for _, c := range Cars() {
+	for _, c := range append(Cars(), OtherCars()...) {
 		if c.ID == id {
 			return c, nil
 		}
