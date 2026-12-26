@@ -25,6 +25,12 @@ Pick the track in the menu, or open the page with `?track=spa` (`monza`, `spa`, 
 | --- | --- | --- |
 | ![Parco Reale](docs/track-parco-reale.jpg) | ![Forêt Rapide](docs/track-foret-rapide.jpg) | ![Colina Verde](docs/track-colina-verde.jpg) |
 
+## Cars and records
+
+Four invented cars: a GT coupe (balanced, the default), a hot hatch (light and nimble, short of power), a muscle car (huge power, heavy, tail-happy) and a supercar (fast, with real downforce). Each has its own physics and its own body.
+
+Your best lap on every circuit and car is saved in the browser (local storage, nothing is sent anywhere), together with the five fastest valid laps. The record's ghost races with you next time and the bar at the top shows how far ahead or behind it you are. The menu lists every record you have set.
+
 ## How to play
 
 Pick the number of laps, the light (day, golden hour, night), the graphics quality and a paint colour, then start. Quality is on Auto by default: it starts at the top and steps down by itself if the frame rate cannot be held. Five red lights come on one by one and go out after a random hold. Move before they go out and you get a five second penalty.

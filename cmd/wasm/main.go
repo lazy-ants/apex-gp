@@ -71,6 +71,24 @@ func main() {
 		}
 		return nil
 	}))
+	// bestLap() is the best lap of this race as JSON, or "" before there is one. loadBestLap(json)
+	// makes a saved lap the one to beat, and says whether it fitted this circuit.
+	js.Global().Set("bestLap", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		if race == nil {
+			return ""
+		}
+		if b, ok := race.BestLap(); ok {
+			return marshal(b)
+		}
+		return ""
+	}))
+	js.Global().Set("loadBestLap", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		var b sim.BestLap
+		if race == nil || json.Unmarshal([]byte(args[0].String()), &b) != nil {
+			return false
+		}
+		return race.LoadBestLap(b) == nil
+	}))
 	js.Global().Set("setAssist", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if race != nil {
 			race.Car.Assist = args[0].Bool()

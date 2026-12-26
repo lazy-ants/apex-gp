@@ -26,6 +26,7 @@ smoke: web
 	node scripts/check-vendor.mjs
 	node scripts/smoke.mjs
 	node scripts/sound-test.mjs
+	node scripts/records-test.mjs
 
 serve: web
 	cd dist && python3 -m http.server 8080
