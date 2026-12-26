@@ -60,6 +60,7 @@ export class Post {
   constructor(renderer) {
     this.renderer = renderer;
     this.enabled = false;
+    this.useFx = true; // the quality setting can switch the effects off
     this.bloomAmount = 0.4;
     this.threshold = 1.25;
     try {
@@ -109,7 +110,7 @@ export class Post {
   // speed is in m/s; it drives the blur at the edges of the picture.
   render(scene, camera, { speed = 0, time = 0 } = {}) {
     const r = this.renderer;
-    if (!this.enabled || !this.targets) { r.setRenderTarget(null); r.render(scene, camera); return; }
+    if (!this.enabled || !this.useFx || !this.targets) { r.setRenderTarget(null); r.render(scene, camera); return; }
     const T = this.targets;
     const tone = r.toneMapping;
     r.toneMapping = THREE.NoToneMapping;

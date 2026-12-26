@@ -17,6 +17,7 @@ const settings = {
   laps: +(localStorage.getItem("apex-gp-laps") || 3),
   time: localStorage.getItem("apex-gp-time") || "golden",
   livery: +(localStorage.getItem("apex-gp-livery") || 0),
+  quality: localStorage.getItem("apex-gp-quality") || "auto",
   track: localStorage.getItem("apex-gp-track") || "monza",
 };
 let circuitList = [];
@@ -30,9 +31,25 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 const post = new Post(renderer);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 9000);
 let W = 0, H = 0;
+// Quality levels. "Auto" starts at the top and steps down when the frame rate
+// cannot keep up, so a slow machine settles on something smooth instead of stuttering.
+const QUALITY = [
+  { name: "High", ratio: 2, fx: true, shadow: 2048 },
+  { name: "Balanced", ratio: 1.5, fx: true, shadow: 2048 },
+  { name: "Medium", ratio: 1.25, fx: false, shadow: 1024 },
+  { name: "Low", ratio: 1, fx: false, shadow: 1024 },
+];
+let qLevel = 0, qAuto = true, frameMs = 16.7, qTimer = 0, qBad = 0, qHold = 0;
+function applyQuality() {
+  const q = QUALITY[qLevel];
+  post.useFx = q.fx;
+  if (world) world.setShadowSize(q.shadow);
+  resize();
+}
+function pixelRatio() { return Math.min(devicePixelRatio || 1, touchUI ? Math.min(QUALITY[qLevel].ratio, 1.5) : QUALITY[qLevel].ratio); }
 function resize() {
   W = innerWidth; H = innerHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touchUI ? 1.5 : 2));
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(W, H, false);
   const ds = renderer.getDrawingBufferSize(new THREE.Vector2());
   post.setSize(ds.x, ds.y);
@@ -72,6 +89,8 @@ async function boot() {
   car = new CarModel(settings.livery);
   addHeadlights();
   ghost = makeGhost();
+  qAuto = settings.quality === "auto"; qLevel = qAuto ? 0 : Math.min(+settings.quality || 0, QUALITY.length - 1);
+  post.useFx = QUALITY[qLevel].fx;
   buildScene();
   resize();
   buildMenu();
@@ -89,6 +108,7 @@ function buildScene() {
   }
   miniBounds = null;
   world = new World(renderer, tv);
+  world.setShadowSize(QUALITY[qLevel].shadow);
   world.scene.add(car.root, ghost.root);
   fx = new Effects(world.scene);
   world.setTime(settings.time);
@@ -149,6 +169,10 @@ function buildMenu() {
   showTrackNote();
   chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; localStorage.setItem("apex-gp-laps", v); newRaceNow(); });
   chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; localStorage.setItem("apex-gp-time", v); world.setTime(v); applyNight(); });
+  chips($("qualityChoices"), [["auto", "Auto"], ...QUALITY.map((q, i) => [String(i), q.name])], settings.quality, v => {
+    settings.quality = v; localStorage.setItem("apex-gp-quality", v);
+    qAuto = v === "auto"; qLevel = qAuto ? 0 : +v; qBad = 0; applyQuality();
+  });
   chips($("liveryChoices"), LIVERIES.map((l, i) => [i, l.name]), settings.livery, v => { settings.livery = v; localStorage.setItem("apex-gp-livery", v); car.setLivery(v); });
   applyNight();
 }
@@ -475,9 +499,26 @@ function frame(now) {
   if (!paused) fx.update(dt);
   updateCamera(dt, c, a);
   post.render(world.scene, camera, { speed: c.speed, time: now / 1000 });
+  watchFrameRate(now, active);
   if (started && !paused) { updateHud(cur); speedLines(c, now / 1000); }
   sound.update(c, active && cur.phase !== "ready");
 }
+// Steps the quality down when the machine cannot hold the frame rate. It looks at a
+// smoothed frame time, needs several slow checks in a row, and never steps back up
+// on its own once it has stepped down (that would flicker between two settings).
+let lastFrameAt = 0, framesSeen = 0;
+function watchFrameRate(now, active) {
+  const ms = now - lastFrameAt; lastFrameAt = now;
+  if (!qAuto || !active || ms > 250 || document.hidden) { qTimer = 0; return; }
+  if (++framesSeen < 90) return; // let the scene warm up: shaders compile on the first frames
+  frameMs += (ms - frameMs) * 0.05;
+  qTimer += ms / 1000;
+  if (qTimer < 2) return;
+  qTimer = 0;
+  qBad = frameMs > 26 ? qBad + 1 : 0;
+  if (qBad >= 2 && qLevel < QUALITY.length - 1) { qLevel++; qBad = 0; framesSeen = 30; frameMs = 16.7; applyQuality(); }
+}
+
 function lerpCar(p, q, a) {
   if (a >= 1 || !p) return q;
   const o = { ...q };

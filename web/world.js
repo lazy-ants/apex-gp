@@ -511,6 +511,13 @@ export class World {
     this.sky.position.copy(pos);
   }
 
+  // The size of the shadow map: smaller is faster.
+  setShadowSize(n) {
+    if (this.sun.shadow.mapSize.x === n) return;
+    this.sun.shadow.mapSize.set(n, n);
+    if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+  }
+
   // Frees the GPU memory of this circuit before another one replaces it.
   dispose() {
     this.disposed = true;
