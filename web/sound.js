@@ -65,7 +65,14 @@ export const PROFILES = {
     crackle: 1, pop: 520, lope: 15, limHz: 17, turbo: 0, gain: 0.5,
   },
 };
-export const profileFor = id => PROFILES[id] || PROFILES.gt;
+// The electric cars have no engine to loop: they get a motor hum and an inverter whine that
+// rise with the speed (see Sound.update). The rest of the profile is only there so that the
+// shared code has numbers to read.
+export const ELECTRIC = {
+  ev: { ...PROFILES.gt, electric: true, motor: { hum: 55, humPerMs: 3.1, whine: 700, whinePerMs: 52, level: 1 } },
+  evgt: { ...PROFILES.gt, electric: true, motor: { hum: 70, humPerMs: 3.6, whine: 900, whinePerMs: 60, level: 0.9 } },
+};
+export const profileFor = id => ELECTRIC[id] || PROFILES[id] || PROFILES.gt;
 
 // The revs each loop of a car is recorded at: four, evenly spaced in pitch from just
 // above idle to just under the limiter, so no loop is ever played far from its own speed.
@@ -259,7 +266,13 @@ export class Sound {
     chain(noise(), filter("lowpass", 300), this.rough, this.master);
     this.rumble = osc("square", 18); this.rumbleGain = gain(0);
     chain(this.rumble, this.rumbleGain, this.master);
-    this.quiet = [this.engine, this.intake, this.limDepth, this.turbo, this.whine, this.squeal, this.growl, this.wind, this.rough, this.rumbleGain];
+    // The electric motor: a low hum whose pitch follows the speed, an inverter whine above it
+    // that swells under power and fades on the overrun, and a little air noise through the grille.
+    this.motor = gain(0); this.motorOsc = osc("sawtooth", 90);
+    chain(this.motorOsc, filter("lowpass", 500, 0.9), this.motor, this.master);
+    this.inverter = gain(0); this.inverterOsc = osc("sine", 900); this.inverterOsc2 = osc("triangle", 1800);
+    chain(this.inverterOsc, this.inverter, this.master); chain(this.inverterOsc2, gain(0.35), this.inverter);
+    this.quiet = [this.motor, this.inverter, this.engine, this.intake, this.limDepth, this.turbo, this.whine, this.squeal, this.growl, this.wind, this.rough, this.rumbleGain];
     this.mountEngine();
   }
 
@@ -276,7 +289,10 @@ export class Sound {
   // their pulses stay in step and a crossfade morphs the note instead of doubling it.
   mountEngine() {
     const ctx = this.ctx, p = this.profile, t = ctx.currentTime;
-    for (const l of this.layers) for (const v of [l.on, l.off]) { v.g.gain.setTargetAtTime(0, t, 0.01); v.src.stop(t + 0.1); setTimeout(() => v.g.disconnect(), 300); }
+    const oldLayers = this.layers;
+    if (p.electric) this.layers = [];
+    for (const l of oldLayers) for (const v of [l.on, l.off]) { v.g.gain.setTargetAtTime(0, t, 0.01); v.src.stop(t + 0.1); setTimeout(() => v.g.disconnect(), 300); }
+    if (p.electric) return;
     if (!this.loops.has(this.carId)) this.loops.set(this.carId, layerRevs(p).map(base => ({ base, on: engineLoop(ctx, base, p, 1), off: engineLoop(ctx, base, p, 0) })));
     const voice = (buffer, base) => {
       const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true; src.playbackRate.value = this.revs / base; src.start(t + 0.02);
@@ -326,18 +342,32 @@ export class Sound {
     });
     this.pre.gain.setTargetAtTime(e.drive, t, k);
     this.eFilter.frequency.setTargetAtTime(e.cutoff, t, k);
-    this.engine.gain.setTargetAtTime(e.gain, t, k);
-    this.intake.gain.setTargetAtTime(e.intake, t, k);
+    if (!p.electric) this.engine.gain.setTargetAtTime(e.gain, t, k);
+    this.intake.gain.setTargetAtTime(p.electric ? 0 : e.intake, t, k);
+    if (p.electric) {
+      // Motor and inverter: pitch from the road speed, loudness from the power being used
+      // (or recovered on the overrun, when the whine drops an octave in level).
+      const m = p.motor, v = c.reverse ? Math.min(c.speed, 12) : c.speed;
+      const load = Math.max(c.throttle, c.brake * 0.5) * 0.85 + 0.15;
+      this.engine.gain.setTargetAtTime(0, t, k);
+      this.motorOsc.frequency.setTargetAtTime(m.hum + v * m.humPerMs, t, 0.05);
+      this.motor.gain.setTargetAtTime((0.025 + 0.07 * load * clamp(v / 25)) * m.level, t, 0.06);
+      this.inverterOsc.frequency.setTargetAtTime(m.whine + v * m.whinePerMs, t, 0.05);
+      this.inverterOsc2.frequency.setTargetAtTime((m.whine + v * m.whinePerMs) * 2, t, 0.05);
+      this.inverter.gain.setTargetAtTime((0.004 + 0.03 * load * clamp(v / 18)) * m.level, t, 0.05);
+    } else {
+      this.motor.gain.setTargetAtTime(0, t, 0.05); this.inverter.gain.setTargetAtTime(0, t, 0.05);
+    }
     this.iFilter.frequency.setTargetAtTime(p.intake[0] * (0.7 + 0.6 * e.frac), t, 0.05);
     // On the limiter the engine cuts in and out.
-    const lim = !c.reverse && c.rpm >= p.redline * 0.992 && c.throttle > 0.5 ? 0.42 : 0;
+    const lim = !p.electric && !c.reverse && c.rpm >= p.redline * 0.992 && c.throttle > 0.5 ? 0.42 : 0;
     this.limDepth.gain.setTargetAtTime(lim, t, 0.02); this.cut.gain.setTargetAtTime(1 - lim, t, 0.02);
 
     // Boost builds with the throttle and the revs, and is let go with a flutter on the lift.
     const want = c.throttle * clamp((rpm - p.idle * 2.2) / (p.redline * 0.35));
     this.boost += (want - this.boost) * (1 - Math.exp(-dt / (want > this.boost ? 0.3 : 0.1)));
     const lifted = this.prevThrottle > 0.6 && c.throttle < 0.2;
-    if (p.turbo && lifted && this.boost > 0.45) this.flutter(1);
+    if (!p.electric && p.turbo && lifted && this.boost > 0.45) this.flutter(1);
     this.turbo.gain.setTargetAtTime(p.turbo * this.boost ** 2 * 0.035, t, 0.05);
     const whistle = 3000 + this.boost * 5000 + e.frac * 1500;
     this.whistle.frequency.setTargetAtTime(whistle, t, 0.05); this.tFilter.frequency.setTargetAtTime(whistle, t, 0.05);
@@ -346,7 +376,7 @@ export class Sound {
 
     // A pop from the exhaust when the driver lifts at high revs, then a crackle that dies
     // away over a second or so and stops as soon as the throttle is opened again.
-    if (lifted && e.frac > 0.5 && c.speed > 20) { this.crackle = 1; this.pop(); }
+    if (!p.electric && lifted && e.frac > 0.5 && c.speed > 20) { this.crackle = 1; this.pop(); }
     if (c.throttle > 0.3) this.crackle = 0; else this.crackle *= Math.exp(-dt / 0.7);
     if (this.crackle > 0.05 && Math.random() < dt * 14 * p.crackle * this.crackle * e.frac) this.burst(0.03, p.pop * (1.5 + Math.random() * 2), 0.05 + 0.1 * Math.random() * this.crackle, 1.5);
     this.prevThrottle = c.throttle;

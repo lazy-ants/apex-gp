@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ENGINE_LAYERS, PROFILES, Sound, engineLoop, engineTargets, layerRevs, layerWeights, profileFor, soundRevs, tyreTargets } from "../web/sound.js";
+import { ELECTRIC, ENGINE_LAYERS, PROFILES, Sound, engineLoop, engineTargets, layerRevs, layerWeights, profileFor, soundRevs, tyreTargets } from "../web/sound.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sr = 44100;
@@ -147,5 +147,20 @@ for (const p of Object.values(PROFILES)) {
   s.setCar("muscle"); s.start(); s.update({}, true); s.event({ kind: "lap" }); s.setMuted(false);
   assert.equal(s.profile, PROFILES.muscle);
   s.setCar("nothing"); assert.equal(s.profile, PROFILES.gt);
+}
+
+// The electric cars have a motor voice, not an engine loop.
+for (const id of ["ev", "evgt"]) {
+  const p = profileFor(id);
+  assert.equal(p, ELECTRIC[id]);
+  assert.ok(p.electric && p.motor.hum > 0 && p.motor.humPerMs > 0 && p.motor.whine > 500, `${id}: a motor profile`);
+  assert.ok(!(id in PROFILES), `${id}: no engine profile`);
+}
+assert.equal(profileFor("gt").electric, undefined, "petrol cars are not electric");
+{
+  const s = new Sound(); // no audio context here: choosing a car must still work and must not build loops
+  s.setCar("ev");
+  assert.equal(s.profile, ELECTRIC.ev);
+  assert.equal(s.layers.length, 0);
 }
 console.log("sound test passed");
