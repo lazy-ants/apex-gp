@@ -34,7 +34,7 @@ The lap is void if all four wheels leave the white line. Cut a corner like that 
 | Control | Keyboard | Touch |
 | --- | --- | --- |
 | Steer | ← → or A D | on-screen arrows |
-| Throttle / brake | ↑ ↓ or W S | GAS / BRAKE |
+| Throttle / brake | ↑ ↓ or W S, Space also brakes | GAS / BRAKE |
 | Camera, light, pause, restart | C, T, P, R | buttons |
 | Sound, full screen | M, F | buttons |
 
