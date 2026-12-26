@@ -27,7 +27,7 @@ Pick the track in the menu, or open the page with `?track=spa` (`monza`, `spa`, 
 
 ## Cars and records
 
-Four invented cars: a GT coupe (balanced, the default), a hot hatch (light and nimble, short of power), a muscle car (huge power, heavy, tail-happy) and a supercar (fast, with real downforce). Each has its own physics and its own body.
+Five invented cars: a GT coupe (balanced, the default), a hot hatch (light and nimble, short of power), a muscle car (huge power, heavy, tail-happy), a rear-engine sports coupe (huge traction, a light nose, a tail that swings on lift-off) and a supercar (fast, with real downforce). Each has its own physics and its own body; the rear-engine coupe is a sculpted fastback with oval lamps, louvred engine lid and a ducktail, inspired by the classic shape of that kind of car and carrying no maker's name or badge.
 
 Your best lap on every circuit and car is saved in the browser (local storage, nothing is sent anywhere), together with the five fastest valid laps. The record's ghost races with you next time and the bar at the top shows how far ahead or behind it you are. The menu lists every record you have set.
 

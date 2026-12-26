@@ -27,5 +27,7 @@ jobs:
         run: node scripts/sound-test.mjs
       - name: Personal records are kept and kept honest
         run: node scripts/records-test.mjs
+      - name: The car bodies build and hold together
+        run: node scripts/car-test.mjs
       - name: The page scripts parse
         run: for f in dist/*.js; do node --input-type=module --check < "$f"; done
