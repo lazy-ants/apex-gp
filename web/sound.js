@@ -60,7 +60,7 @@ export class Sound {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, k = 0.04;
     if (!active) { this.engine.gain.setTargetAtTime(0.0, t, 0.1); this.squeal.gain.setTargetAtTime(0, t, 0.05); this.wind.gain.setTargetAtTime(0, t, 0.1); this.rough.gain.setTargetAtTime(0, t, 0.1); this.rumbleGain.gain.setTargetAtTime(0, t, 0.1); this.whineGain.gain.setTargetAtTime(0, t, 0.1); return; }
-    const f = c.rpm / 60 * 3;
+    const f = c.rpm / 60 * 4;
     for (const { o, mult } of this.osc) o.frequency.setTargetAtTime(f * mult, t, k);
     const load = 0.35 + 0.65 * c.throttle;
     this.eFilter.frequency.setTargetAtTime(500 + c.rpm * 0.35 + load * 1800, t, k);
@@ -77,7 +77,7 @@ export class Sound {
     this.rumbleGain.gain.setTargetAtTime(c.surface === 1 ? Math.min(c.speed / 50, 1) * 0.07 : 0, t, 0.03);
     this.rumble.frequency.setTargetAtTime(18 + c.speed * 0.9, t, 0.05);
     // A pop from the exhaust when the driver lifts at high revs.
-    if (this.prevThrottle > 0.6 && c.throttle < 0.2 && c.rpm > 9000 && c.speed > 50) this.pop();
+    if (this.prevThrottle > 0.6 && c.throttle < 0.2 && c.rpm > 5500 && c.speed > 35) this.pop();
     this.prevThrottle = c.throttle;
   }
 

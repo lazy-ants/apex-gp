@@ -221,7 +221,7 @@ function hold(id, key) {
   for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(t, () => set(false));
   el.addEventListener("contextmenu", e => e.preventDefault());
 }
-hold("left", "left"); hold("right", "right"); hold("gas", "gas"); hold("brake", "brake"); hold("drsBtn", "drs");
+hold("left", "left"); hold("right", "right"); hold("gas", "gas"); hold("brake", "brake"); 
 $("camBtn").addEventListener("click", () => { camMode = (camMode + 1) % 3; });
 $("pauseBtn").addEventListener("click", () => pause());
 const muteBtn = $("muteBtn");
@@ -264,7 +264,7 @@ function updateCamera(dt, c, alpha) {
   const pos = toScene(c.x, c.y, 0);
   const fwd = new THREE.Vector3(Math.cos(c.heading), 0, -Math.sin(c.heading));
   const speedK = clamp(c.speed / 95, 0, 1);
-  let fov = 60 + speedK * 20 + (c.drs ? 3 : 0);
+  let fov = 60 + speedK * 20;
   if (!started || cur.phase === "ready") {
     introT += dt;
     const a = introT * 0.35 + 0.8;
@@ -273,7 +273,7 @@ function updateCamera(dt, c, alpha) {
     camHeading = c.heading; camPos.copy(camera.position);
     fov = 50;
   } else if (camMode === 2) {
-    const head = new THREE.Vector3(0.1, 1.12, 0).applyAxisAngle(UP, c.heading).add(pos);
+    const head = new THREE.Vector3(0.12, 1.06, -0.34).applyAxisAngle(UP, c.heading).add(pos);
     camera.position.copy(head);
     const look = head.clone().add(fwd.clone().multiplyScalar(30)); look.y = 0.6;
     camera.up.set(0, 1, 0);
@@ -307,7 +307,7 @@ function emitEffects(dt, c) {
   const f = new THREE.Vector3(Math.cos(c.heading), 0, -Math.sin(c.heading));
   const r = new THREE.Vector3(Math.sin(c.heading), 0, Math.cos(c.heading));
   const vel = f.clone().multiplyScalar(c.vx).addScaledVector(r.clone().multiplyScalar(-1), c.vy);
-  const wheels = [[1.5, -0.92], [1.5, 0.92], [-1.62, -0.92], [-1.62, 0.92]].map(([x, z]) => pos.clone().addScaledVector(f, x).addScaledVector(r, z));
+  const wheels = [[1.32, -0.82], [1.32, 0.82], [-1.38, -0.82], [-1.38, 0.82]].map(([x, z]) => pos.clone().addScaledVector(f, x).addScaledVector(r, z));
   const slip = Math.max(Math.abs(c.slipF), Math.abs(c.slipR));
   const smoke = clamp((slip - 0.1) * 6, 0, 1) * Math.min(c.speed / 30, 1);
   for (let i = 0; i < 4; i++) {
@@ -326,9 +326,9 @@ function emitEffects(dt, c) {
     fx.sparks(w.x, 0.04, w.z, vel.x, vel.z, 2, 0.7);
   }
   // A flame from the exhaust when the driver lifts.
-  const lift = prevThrottle > 0.6 && c.throttle < 0.25 && c.rpm > 9000 && c.speed > 50;
+  const lift = prevThrottle > 0.6 && c.throttle < 0.25 && c.rpm > 5500 && c.speed > 35;
   if (lift) { car.flame.visible = true; car.flameT = 0.09; }
-  if (car.flameT > 0) { car.flameT -= dt; fx.flame(pos.x - f.x * 3.0, 0.56, pos.z - f.z * 3.0, vel.x, vel.z); if (car.flameT <= 0) car.flame.visible = false; }
+  if (car.flameT > 0) { car.flameT -= dt; fx.flame(pos.x - f.x * 2.75, 0.4, pos.z - f.z * 2.75, vel.x, vel.z); if (car.flameT <= 0) car.flame.visible = false; }
   prevThrottle = c.throttle;
   // Tail lights and brake discs glow harder in the dusk.
 }
@@ -399,9 +399,8 @@ function updateHud(v) {
   const kmh = Math.round(c.speed * 3.6);
   $("kmh").textContent = kmh;
   $("gear").textContent = c.speed < 1 && v.phase !== "racing" ? "N" : c.gear;
-  const lit = Math.round(clamp((c.rpm - 6500) / (12500 - 6500), 0, 1) * 15);
+  const lit = Math.round(clamp((c.rpm - 4200) / (7600 - 4200), 0, 1) * 15);
   ledEls.forEach((el, i) => el.classList.toggle("on", i < lit));
-  $("drs").classList.toggle("on", c.drs);
   const wear = 1 - c.wear;
   const t = $("tyre").firstElementChild; t.style.width = `${Math.max(wear * 100, 2)}%`; t.style.background = wear > 0.6 ? "#2fd26b" : wear > 0.35 ? "#f4c20d" : "#ff3b30";
   $("lapno").textContent = `${Math.min(v.lap, v.laps)}/${v.laps}`;
@@ -427,7 +426,7 @@ const linesCtx = $("lines").getContext("2d");
 function speedLines(c, t) {
   const w = $("lines").width, h = $("lines").height;
   linesCtx.clearRect(0, 0, w, h);
-  const k = clamp((c.speed - 55) / 40, 0, 1) + (c.drs ? 0.15 : 0);
+  const k = clamp((c.speed - 55) / 40, 0, 1);
   if (k <= 0.02) return;
   linesCtx.lineWidth = 2; linesCtx.strokeStyle = `rgba(255,255,255,${0.16 * k})`;
   const cx = w / 2, cy = h * 0.52, R = Math.hypot(w, h) / 2;

@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="Apex GP: a 3D open-wheel racing game. The physics runs in Go compiled to WebAssembly, the graphics in Three.js.">
+<meta name="description" content="Apex GP: a 3D track-day game for a sports coupe. The physics runs in Go compiled to WebAssembly, the graphics in Three.js.">
 <title>Apex GP</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -110,18 +110,18 @@
   <div id="speedo" class="panel">
     <div id="leds"></div>
     <div id="speedrow"><div id="kmh">0</div><div id="units">km/h</div><div id="gear">N</div></div>
-    <div id="tags"><span id="drs">DRS</span><span>TYRES</span><div id="tyre"><span></span></div></div>
+    <div id="tags"><span>TYRES</span><div id="tyre"><span></span></div></div>
   </div>
 </div>
 <div id="pad">
   <div class="pbtn" id="left">◀</div><div class="pbtn" id="right">▶</div>
-  <div class="pbtn" id="brake">BRAKE</div><div class="pbtn" id="gas">GAS</div><div class="pbtn" id="drsBtn">DRS</div>
+  <div class="pbtn" id="brake">BRAKE</div><div class="pbtn" id="gas">GAS</div>
   <div class="pbtn top" id="pauseBtn">⏸</div><div class="pbtn top" id="muteBtn">🔊</div><div class="pbtn top" id="camBtn">🎥</div><div class="pbtn top" id="fsBtn">⛶</div>
 </div>
 <div class="overlay" id="menu">
   <div class="card">
     <h1>APEX <span>GP</span></h1>
-    <p>A 3D open-wheel racing game. Qualify against your own ghost, keep the tyres alive and stay inside the white lines.</p>
+    <p>A 3D track-day game for a modern sports coupe. Set a lap, then beat your own ghost. Keep the tyres alive and stay inside the white lines.</p>
     <div class="choices"><label>Track</label><span id="trackChoices"></span></div>
     <div class="note" id="trackNote"></div>
     <div class="choices"><label>Laps</label><span id="lapChoices"></span></div>
@@ -130,10 +130,9 @@
     <div class="keys">
       <span><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd></span><span>steer</span>
       <span><kbd>↑</kbd> or <kbd>W</kbd> / <kbd>↓</kbd> or <kbd>S</kbd></span><span>throttle / brake</span>
-      <span><kbd>Space</kbd></span><span>open the rear wing (DRS) on a straight</span>
       <span><kbd>C</kbd> camera, <kbd>T</kbd> light, <kbd>P</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> sound, <kbd>F</kbd> full screen</span><span></span>
     </div>
-    <p class="more touch-only">◀ ▶ steer on the left, GAS and BRAKE on the right. DRS opens the rear wing on a straight.</p>
+    <p class="more touch-only">◀ ▶ steer on the left, GAS and BRAKE on the right.</p>
     <p class="more">The lap is void if all four wheels leave the white line. A game pad works too.</p>
     <button class="go" id="go" disabled>Loading…</button><button class="link" id="iosBtn" hidden>Play in full screen on iPhone</button>
     <div id="build">build dev</div>
