@@ -27,6 +27,7 @@ const settings = {
   laps: pick(+store.get("apex-gp-laps"), [1, 3, 5], 3),
   time: store.get("apex-gp-time") || "golden",
   car: store.get("apex-gp-car") || "gt",
+  rivals: store.get("apex-gp-rivals") === null ? 3 : pick(+store.get("apex-gp-rivals"), [0, 1, 3], 3),
   livery: Math.max(0, Math.min(+store.get("apex-gp-livery") | 0, LIVERIES.length - 1)),
   quality: store.get("apex-gp-quality") || "auto",
   track: store.get("apex-gp-track") || "monza",
@@ -127,6 +128,7 @@ function buildScene() {
   world = new World(renderer, tv);
   world.setShadowSize(QUALITY[qLevel].shadow);
   world.scene.add(car.root, ghost.root);
+  rivalModels = []; syncRivals();
   fx = new Effects(world.scene);
   world.setTime(settings.time);
   applyNight();
@@ -151,7 +153,7 @@ function applyWeather() {
 }
 function newRaceNow() {
   seed = Math.floor(Math.random() * 2 ** 32);
-  window.newRace(seed, settings.laps, settings.track, settings.car);
+  window.newRace(seed, settings.laps, settings.track, settings.car, settings.rivals);
   applyWeather();
   window.autopilot(location.hash === "#autopilot"); // a demo mode: the built-in driver races
   tv = JSON.parse(window.track());
@@ -159,8 +161,31 @@ function newRaceNow() {
   const saved = bestOf(storage, settings.track, settings.car);
   hadRecord = !!saved && window.loadBestLap(JSON.stringify(saved));
   prev = cur = JSON.parse(window.step(0, 0, 0, 0, false));
+  syncRivals();
   lapTimes = []; bestEver = hadRecord ? saved.time : 0;
   if ($("recordNote")) showRecords();
+}
+
+// The computer-driven cars: one model each, rebuilt whenever a new race is made.
+let rivalModels = [];
+function syncRivals() {
+  if (!world || !cur) return;
+  for (const r of rivalModels) { world.scene.remove(r.root); disposeModel(r.root); }
+  rivalModels = (cur.rivals || []).map((rv, i) => {
+    const model = new CarModel((i * 3 + 2 + (settings.livery === (i * 3 + 2) % LIVERIES.length ? 1 : 0)) % LIVERIES.length, rv.id);
+    world.scene.add(model.root);
+    return model;
+  });
+}
+function updateRivals(a, dt) {
+  const list = cur.rivals || [], was = prev.rivals || [];
+  rivalModels.forEach((model, i) => {
+    const q = list[i]; if (!q) return;
+    const p = was[i] || q, x = p.x + (q.x - p.x) * a, y = p.y + (q.y - p.y) * a;
+    const pos = toScene(x, y, 0);
+    model.root.position.set(pos.x, 0, pos.z);
+    model.update({ heading: p.h + wrap(q.h - p.h) * a, accX: 0, accY: 0, surface: 0, speed: q.speed, vx: q.speed, delta: q.delta, brake: q.brake }, dt);
+  });
 }
 
 function makeGhost() {
@@ -220,6 +245,7 @@ function buildMenu() {
   chips($("carChoices"), carList.map(c => [c.id, c.name]), settings.car, chooseCar);
   showCarNote();
   showRecords();
+  chips($("rivalChoices"), [[0, "None"], [1, "1 rival"], [3, "3 rivals"]], settings.rivals, v => { settings.rivals = v; store.set("apex-gp-rivals", v); newRaceNow(); });
   chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; store.set("apex-gp-laps", v); newRaceNow(); });
   chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; store.set("apex-gp-time", v); world.setTime(v); applyWeather(); applyNight(); });
   chips($("qualityChoices"), [["auto", "Auto"], ...QUALITY.map((q, i) => [String(i), q.name])], settings.quality, v => {
@@ -492,6 +518,7 @@ function handle(e, c) {
   switch (e.kind) {
     case "go": message("LIGHTS OUT", "lights", 1400); break;
     case "jump": message("JUMP START  +5s", "bad", 2600); break;
+    case "bump": shake = Math.min(0.6, e.value / 40); if (world) { const p = toScene(c.x, c.y, 0); fx.sparks(p.x, 0.5, p.z, 0, 0, 8, 0.8); }; break;
     case "wall": shake = Math.min(1, e.value / 35); if (world) { const p = toScene(c.x, c.y, 0); fx.sparks(p.x, 0.5, p.z, 0, 0, 30, 1.5); }; break;
     case "drift": message(`DRIFT  +${e.value}`, "good", 1800); break;
     case "best": {
@@ -532,7 +559,7 @@ function finish() {
       const best = Math.abs(t - cur.best) < 1e-9;
       rows += `<tr><td>Lap ${i + 1}</td><td class="${best ? "bestlap" : ""}">${fmt(t)}</td></tr>`;
     });
-    $("resultBody").innerHTML = `<table><tr><th>Lap</th><th>Time</th></tr>${rows}${cur.penalty ? `<tr><td>Jump start</td><td>+${cur.penalty.toFixed(0)}.000</td></tr>` : ""}<tr><td><b>Race</b></td><td><b>${fmt(total)}</b></td></tr></table><p>Best lap <b style="color:#c58bff">${fmt(cur.best)}</b></p>${topLapsHtml()}`;
+    $("resultBody").innerHTML = `<table><tr><th>Lap</th><th>Time</th></tr>${rows}${cur.penalty ? `<tr><td>Jump start</td><td>+${cur.penalty.toFixed(0)}.000</td></tr>` : ""}<tr><td><b>Race</b></td><td><b>${fmt(total)}</b></td></tr></table>${cur.field > 1 ? `<p>You finished <b>P${cur.position}</b> of ${cur.field}</p>` : ""}<p>Best lap <b style="color:#c58bff">${fmt(cur.best)}</b></p>${topLapsHtml()}`;
     $("results").hidden = false;
   }, 1800);
 }
@@ -544,7 +571,7 @@ const ledEls = [...leds.children];
 const lightEls = [...$("lights").children];
 const sectorEls = [...$("sectors").children];
 const mini = $("minimap"), mctx = mini.getContext("2d");
-function drawMinimap(c, g) {
+function drawMinimap(c, g, others = []) {
   const w = mini.width, h = mini.height;
   mctx.clearRect(0, 0, w, h);
   if (!miniBounds) {
@@ -560,6 +587,7 @@ function drawMinimap(c, g) {
   path(); mctx.strokeStyle = "#000a"; mctx.lineWidth = 12; mctx.stroke();
   path(); mctx.strokeStyle = "#e9ecf4"; mctx.lineWidth = 7; mctx.stroke();
   mctx.fillStyle = "#e10600"; mctx.fillRect(X(tv.points[0]) - 8, Y(tv.points[1]) - 2, 16, 4);
+  for (const o of others) { mctx.fillStyle = "#ffd166"; mctx.beginPath(); mctx.arc(X(o.x), Y(o.y), 6, 0, 7); mctx.fill(); }
   if (g) { mctx.fillStyle = "#55e0ff"; mctx.beginPath(); mctx.arc(X(g.X), Y(g.Y), 7, 0, 7); mctx.fill(); }
   mctx.save(); mctx.translate(X(c.x), Y(c.y)); mctx.rotate(-c.heading);
   mctx.fillStyle = "#e10600"; mctx.strokeStyle = "#fff"; mctx.lineWidth = 3;
@@ -579,6 +607,8 @@ function updateNote(v) {
 }
 function updateHud(v) {
   updateNote(v);
+  $("place").hidden = !(v.field > 1 && v.phase !== "ready");
+  $("place").textContent = `P${v.position}/${v.field}`;
   const c = v.car;
   const kmh = Math.round(c.speed * 3.6);
   $("kmh").textContent = kmh;
@@ -606,7 +636,7 @@ function updateHud(v) {
   } else { fill.style.width = "0"; d.textContent = ""; }
   lightEls.forEach((el, i) => el.classList.toggle("on", i < v.lights));
   $("lights").classList.toggle("show", v.lights > 0);
-  drawMinimap(c, v.ghost ? { X: v.ghost.x, Y: v.ghost.y } : null);
+  drawMinimap(c, v.ghost ? { X: v.ghost.x, Y: v.ghost.y } : null, v.rivals || []);
 }
 const linesCtx = $("lines").getContext("2d");
 function speedLines(c, t) {
@@ -653,6 +683,7 @@ function frame(now) {
   car.root.position.set(pos.x, 0, pos.z);
   world.setLights(cur.lights);
   world.follow(pos);
+  updateRivals(a, dt);
   if (cur.ghost) {
     const gp = toScene(cur.ghost.x, cur.ghost.y, 0);
     ghost.root.visible = true; ghost.root.position.set(gp.x, 0, gp.z); ghost.root.rotation.y = cur.ghost.h;

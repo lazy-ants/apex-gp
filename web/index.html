@@ -49,6 +49,8 @@
   #gear { font-size: 44px; font-weight: 800; color: #ffd60a; min-width: 1.2ch; }
   #tags { display: flex; gap: 8px; justify-content: center; margin-top: 4px; font-size: 12px; align-items: center; }
   #tyre { width: 90px; height: 8px; border-radius: 4px; background: #20242e; overflow: hidden; } #tyre span { display: block; height: 100%; background: #2fd26b; width: 100%; }
+  #place { position: absolute; left: calc(var(--safe-l, 0px) + 14px); top: 148px; font-size: 38px; font-weight: 900; text-shadow: 0 2px 10px #000b; letter-spacing: .02em; }
+  #place[hidden] { display: none; }
   #note { position: absolute; left: 50%; top: 48px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; font-weight: 800; text-shadow: 0 2px 10px #000b; pointer-events: none; }
   #note[hidden] { display: none; }
   #noteArrow { font-size: 54px; line-height: 1; } #noteNum { font-size: 54px; line-height: 1; } #noteDist { font-size: 16px; opacity: .85; align-self: flex-end; padding-bottom: 6px; }
@@ -114,6 +116,7 @@
   <div id="delta"><div id="deltabar"><span id="deltafill"></span></div><b id="deltanum"></b></div>
   <canvas id="minimap" width="336" height="336"></canvas>
   <div id="lights"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="place" hidden></div>
   <div id="msg"></div>
   <div id="note" hidden><span id="noteArrow"></span><b id="noteNum"></b><small id="noteDist"></small></div>
   <div id="drift"><span>DRIFT</span> <b id="driftPts">0</b> <i id="driftMul"></i></div>
@@ -136,6 +139,7 @@
     <div class="note" id="trackNote"></div>
     <div class="choices"><label>Car</label><span id="carChoices"></span></div>
     <div class="note" id="carNote"></div>
+    <div class="choices"><label>Rivals</label><span id="rivalChoices"></span></div>
     <div class="choices"><label>Laps</label><span id="lapChoices"></span></div>
     <div class="note" id="recordNote"></div>
     <details class="opts"><summary>Records</summary><div id="recordList" class="note"></div></details>

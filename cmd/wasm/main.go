@@ -30,14 +30,18 @@ func main() {
 			}
 		}
 		race = sim.NewRaceWith(t, uint64(args[0].Float()), args[1].Int(), p)
+		if len(args) > 4 && args[4].Type() == js.TypeNumber {
+			race.AddRivals(rivalSpecs(args[3], args[4].Int()))
+		}
 		return nil
 	}))
 	// setWet(true) makes the road wet: less grip, longer braking.
 	js.Global().Set("setWet", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if race != nil && len(args) > 0 {
-			race.Car.Wet = 0
 			if args[0].Bool() {
-				race.Car.Wet = 1
+				race.SetWet(1)
+			} else {
+				race.SetWet(0)
 			}
 		}
 		return nil
@@ -134,6 +138,25 @@ func main() {
 
 	js.Global().Call("onGameReady")
 	select {} // keep the runtime alive for the callbacks above
+}
+
+// rivalSpecs picks the cars of n rivals: the menu's cars in turn, starting with the one after
+// the player's, so the field is not all the same car.
+func rivalSpecs(player js.Value, n int) []sim.CarSpec {
+	menu := sim.Cars()
+	start := 0
+	if player.Type() == js.TypeString {
+		for i, c := range menu {
+			if c.ID == player.String() {
+				start = i + 1
+			}
+		}
+	}
+	var out []sim.CarSpec
+	for i := 0; i < n && i < 4; i++ {
+		out = append(out, menu[(start+i)%len(menu)])
+	}
+	return out
 }
 
 func marshal(v any) string {
