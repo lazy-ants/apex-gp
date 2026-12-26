@@ -78,11 +78,25 @@ function wheelFace(caliper) {
   return t;
 }
 
+// The cars in the menu share one body style, stretched to suit: a short, tall hatch, a long and
+// heavy muscle car, a low and wide supercar. Wheels are placed to match, and only cars with a
+// big wing carry one.
+export const CAR_KINDS = {
+  gt: { sx: 1, sy: 1, sz: 1, wing: true },
+  hatch: { sx: 0.82, sy: 1.14, sz: 0.95, wing: false },
+  muscle: { sx: 1.06, sy: 1.04, sz: 1.06, wing: false },
+  super: { sx: 1.0, sy: 0.88, sz: 1.06, wing: true },
+};
+
 const FRONT = { x: 1.32, r: 0.35, w: 0.28, z: 0.82 };
 const REAR = { x: -1.38, r: 0.36, w: 0.32, z: 0.82 };
 
 export class CarModel {
-  constructor(livery = 0) {
+  constructor(livery = 0, kind = "gt") {
+    this.kindId = CAR_KINDS[kind] ? kind : "gt";
+    const k = this.kind = CAR_KINDS[this.kindId];
+    this.front = { ...FRONT, x: FRONT.x * k.sx, z: FRONT.z * k.sz };
+    this.rear = { ...REAR, x: REAR.x * k.sx, z: REAR.z * k.sz };
     this.root = new THREE.Group();   // placed on the ground, turned to the heading
     this.body = new THREE.Group();   // pitches and rolls on its springs
     this.root.add(this.body);
@@ -90,6 +104,10 @@ export class CarModel {
     this.cockpit = new THREE.Group(); // what the driver sees: dashboard and wheel
     this.cockpit.visible = false;
     this.body.add(this.shell, this.cockpit);
+    this.shell.scale.set(k.sx, k.sy, k.sz);
+    this.wing = new THREE.Group();
+    this.shell.add(this.wing);
+    this.wing.visible = k.wing;
     this.paint = new THREE.MeshPhysicalMaterial({ color: 0xa80d16, metalness: 0.55, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.03 });
     this.accent = new THREE.MeshStandardMaterial({ color: 0x15171a, metalness: 0.3, roughness: 0.45 });
     this.carbon = new THREE.MeshStandardMaterial({ color: 0x0d0e10, metalness: 0.4, roughness: 0.38 });
@@ -111,9 +129,9 @@ export class CarModel {
   }
 
   // A thin bar between two points, for pillars and struts.
-  bar(a, b, t, mat) {
+  bar(a, b, t, mat, parent) {
     const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), len = d.length();
-    const m = this.mesh(new THREE.BoxGeometry(len, t, t), mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    const m = this.mesh(new THREE.BoxGeometry(len, t, t), mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, parent);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.normalize());
     return m;
   }
@@ -128,7 +146,7 @@ export class CarModel {
     ]), paint);
     // Wheel arches: the fenders stand a little proud of the body over each wheel.
     for (const s of [-1, 1]) {
-      for (const [w, rear] of [[FRONT, false], [REAR, true]]) {
+      for (const [w, rear] of [[this.front, false], [this.rear, true]]) {
         this.mesh(loft([
           [w.x + 0.62, 0.10, 0.50, 0.70, s * 0.79, 2.4], [w.x + 0.3, 0.16, 0.50, 0.80, s * 0.79, 3],
           [w.x - 0.3, 0.16, 0.50, 0.80 + (rear ? 0.04 : 0), s * 0.79, 3], [w.x - 0.62, 0.10, 0.50, 0.72, s * 0.79, 2.4],
@@ -167,14 +185,14 @@ export class CarModel {
     this.mesh(new THREE.BoxGeometry(0.05, 0.08, 1.46), this.brakeLight, -2.2, 0.8, 0);
     for (const s of [-1, 1]) {
       this.mesh(new THREE.BoxGeometry(0.06, 0.07, 0.3), this.brakeLight, -2.17, 0.76, s * 0.66);
-      this.bar([-1.95, 0.86, s * 0.34], [-2.02, 1.12, s * 0.34], 0.045, carbon);
-      this.mesh(new THREE.BoxGeometry(0.22, 0.17, 0.025), carbon, -2.04, 1.15, s * 0.82);                // endplates
-      for (const dz of [-0.3, 0.3]) {
-        const pipe = this.mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.2, 18), chrome, -2.2, 0.38, s * 0.38 + dz * 0.0);
-        pipe.rotation.z = Math.PI / 2;
-      }
+      this.bar([-1.95, 0.86, s * 0.34], [-2.02, 1.12, s * 0.34], 0.045, carbon, this.wing);
+      this.mesh(new THREE.BoxGeometry(0.22, 0.17, 0.025), carbon, -2.04, 1.15, s * 0.82, this.wing);                // endplates
+      const pipe = this.mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.2, 18), chrome, -2.2, 0.38, s * 0.38);
+      pipe.rotation.z = Math.PI / 2;
     }
-    this.mesh(new THREE.BoxGeometry(0.34, 0.035, 1.64), carbon, -2.05, 1.14, 0).rotation.z = 0.08;
+    this.mesh(new THREE.BoxGeometry(0.34, 0.035, 1.64), carbon, -2.05, 1.14, 0, this.wing).rotation.z = 0.08;
+    // Cars without the big wing get a small lip on the boot lid.
+    const lip = this.mesh(new THREE.BoxGeometry(0.22, 0.035, 1.3), paint, -1.98, 0.93, 0); lip.rotation.z = 0.15; lip.visible = !this.kind.wing;
     // The tips of the exhausts glow when the driver lifts.
     this.flame = this.mesh(new THREE.ConeGeometry(0.1, 0.55, 10), new THREE.MeshBasicMaterial({ color: 0xff9a2e }), -2.52, 0.38, 0.38);
     this.flame.rotation.z = Math.PI / 2; this.flame.visible = false; this.flame.castShadow = false;
@@ -196,7 +214,7 @@ export class CarModel {
     column.add(this.steering);
     this.mesh(new THREE.TorusGeometry(0.14, 0.016, 10, 30), this.dash, 0, 0, 0, this.steering).castShadow = false;
     this.mesh(new THREE.BoxGeometry(0.22, 0.016, 0.016), this.dash, 0, 0, 0, this.steering).castShadow = false;
-    for (const [spec, steer] of [[FRONT, true], [REAR, false]]) {
+    for (const [spec, steer] of [[this.front, true], [this.rear, false]]) {
       for (const s of [-1, 1]) this.wheel(spec, s, steer);
     }
   }

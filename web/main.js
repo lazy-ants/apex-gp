@@ -16,6 +16,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const settings = {
   laps: +(localStorage.getItem("apex-gp-laps") || 3),
   time: localStorage.getItem("apex-gp-time") || "golden",
+  car: localStorage.getItem("apex-gp-car") || "gt",
   livery: +(localStorage.getItem("apex-gp-livery") || 0),
   quality: localStorage.getItem("apex-gp-quality") || "auto",
   track: localStorage.getItem("apex-gp-track") || "monza",
@@ -59,6 +60,7 @@ function resize() {
 }
 
 // ---- state --------------------------------------------------------------------
+let carList = [];
 let world = null, tv = null, car = null, ghost = null, fx = null;
 let miniBounds = null;
 const sound = new Sound();
@@ -82,11 +84,13 @@ async function boot() {
   go.run(wasm.instance);
   await ready;
   circuitList = JSON.parse(window.circuits());
+  carList = JSON.parse(window.cars());
+  if (!carList.some(c => c.id === settings.car)) settings.car = carList[0].id;
   if (!circuitList.some(c => c.id === settings.track)) settings.track = circuitList[0].id;
   const fromHash = new URLSearchParams(location.search).get("track");
   if (circuitList.some(c => c.id === fromHash)) settings.track = fromHash;
   newRaceNow();
-  car = new CarModel(settings.livery);
+  car = new CarModel(settings.livery, settings.car);
   addHeadlights();
   ghost = makeGhost();
   qAuto = settings.quality === "auto"; qLevel = qAuto ? 0 : Math.min(+settings.quality || 0, QUALITY.length - 1);
@@ -127,7 +131,7 @@ async function preloadSkies() {
 
 function newRaceNow() {
   seed = Math.floor(Math.random() * 2 ** 32);
-  window.newRace(seed, settings.laps, settings.track);
+  window.newRace(seed, settings.laps, settings.track, settings.car);
   window.autopilot(location.hash === "#autopilot"); // a demo mode: the built-in driver races
   tv = JSON.parse(window.track());
   prev = cur = JSON.parse(window.step(0, 0, 0, 0, false));
@@ -135,7 +139,7 @@ function newRaceNow() {
 }
 
 function makeGhost() {
-  const g = new CarModel(0);
+  const g = new CarModel(0, settings.car);
   const mat = new THREE.MeshBasicMaterial({ color: 0x55e0ff, transparent: true, opacity: 0.32, depthWrite: false });
   g.root.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
   g.root.visible = false;
@@ -167,6 +171,8 @@ function buildMenu() {
     settings.track = v; localStorage.setItem("apex-gp-track", v); newRaceNow(); buildScene(); showTrackNote();
   });
   showTrackNote();
+  chips($("carChoices"), carList.map(c => [c.id, c.name]), settings.car, v => { settings.car = v; localStorage.setItem("apex-gp-car", v); swapCar(); });
+  showCarNote();
   chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; localStorage.setItem("apex-gp-laps", v); newRaceNow(); });
   chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; localStorage.setItem("apex-gp-time", v); world.setTime(v); applyNight(); });
   chips($("qualityChoices"), [["auto", "Auto"], ...QUALITY.map((q, i) => [String(i), q.name])], settings.quality, v => {
@@ -175,6 +181,21 @@ function buildMenu() {
   });
   chips($("liveryChoices"), LIVERIES.map((l, i) => [i, l.name]), settings.livery, v => { settings.livery = v; localStorage.setItem("apex-gp-livery", v); car.setLivery(v); });
   applyNight();
+}
+function showCarNote() {
+  const c = carList.find(x => x.id === settings.car);
+  $("carNote").textContent = c ? `${c.blurb} ${c.gears} gears.` : "";
+}
+// A new car means new physics and a new body: restart the race with it and swap the model.
+function swapCar() {
+  newRaceNow();
+  world.scene.remove(car.root, ghost.root);
+  car = new CarModel(settings.livery, settings.car);
+  ghost = makeGhost();
+  addHeadlights();
+  world.scene.add(car.root, ghost.root);
+  applyNight();
+  showCarNote();
 }
 function showTrackNote() {
   const c = circuitList.find(x => x.id === settings.track);
@@ -337,7 +358,8 @@ function emitEffects(dt, c) {
   const f = new THREE.Vector3(Math.cos(c.heading), 0, -Math.sin(c.heading));
   const r = new THREE.Vector3(Math.sin(c.heading), 0, Math.cos(c.heading));
   const vel = f.clone().multiplyScalar(c.vx).addScaledVector(r.clone().multiplyScalar(-1), c.vy);
-  const wheels = [[1.32, -0.82], [1.32, 0.82], [-1.38, -0.82], [-1.38, 0.82]].map(([x, z]) => pos.clone().addScaledVector(f, x).addScaledVector(r, z));
+  const fa = car.front, ra = car.rear;
+  const wheels = [[fa.x, -fa.z], [fa.x, fa.z], [ra.x, -ra.z], [ra.x, ra.z]].map(([x, z]) => pos.clone().addScaledVector(f, x).addScaledVector(r, z));
   const slip = Math.max(Math.abs(c.slipF), Math.abs(c.slipR));
   const smoke = clamp((slip - 0.1) * 6, 0, 1) * Math.min(c.speed / 30, 1);
   for (let i = 0; i < 4; i++) {
