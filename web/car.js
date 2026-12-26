@@ -246,6 +246,8 @@ export const CAR_KINDS = {
   gt: { sx: 1, sy: 1, sz: 1, wing: true },
   hatch: { sx: 0.82, sy: 1.14, sz: 0.95, wing: false },
   muscle: { sx: 1.06, sy: 1.04, sz: 1.06, wing: false },
+  ev: { sx: 1.12, sy: 1.1, sz: 1.04, wing: false },
+  evgt: { sx: 1.05, sy: 1.0, sz: 1.04, wing: false },
   super: { sx: 1.0, sy: 0.88, sz: 1.06, wing: true },
   // The rear-engine sport has a body of its own (buildRearEngine): a short nose, a long heavy
   // tail, and wider tyres at the back where the weight is.

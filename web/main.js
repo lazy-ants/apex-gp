@@ -197,9 +197,10 @@ function buildMenu() {
   chips($("liveryChoices"), LIVERIES.map((l, i) => [i, l.name]), settings.livery, v => { settings.livery = v; store.set("apex-gp-livery", v); car.setLivery(v); });
   applyNight();
 }
+const carInfo = () => carList.find(x => x.id === settings.car) || {};
 function showCarNote() {
   const c = carList.find(x => x.id === settings.car);
-  $("carNote").textContent = c ? `${c.blurb} ${c.gears} gears.` : "";
+  $("carNote").textContent = c ? `${c.blurb} ${c.electric ? "One speed." : c.gears + " gears."}` : "";
 }
 // A new car means new physics and a new body: restart the race with it and swap the model.
 // Frees the GPU buffers of a car model that is being replaced.
@@ -522,10 +523,10 @@ function updateHud(v) {
   const c = v.car;
   const kmh = Math.round(c.speed * 3.6);
   $("kmh").textContent = kmh;
-  $("gear").textContent = c.reverse ? "R" : c.speed < 1 && v.phase !== "racing" ? "N" : c.gear;
+  $("gear").textContent = c.reverse ? "R" : c.speed < 1 && v.phase !== "racing" ? "N" : carInfo().electric ? "D" : c.gear;
   $("drift").classList.toggle("on", v.drift > 0);
   if (v.drift > 0) { $("driftPts").textContent = v.drift; $("driftMul").textContent = v.driftMul > 1 ? `×${v.driftMul}` : ""; }
-  const lit = Math.round(clamp((c.rpm - 4200) / (7600 - 4200), 0, 1) * 15);
+  const lit = Math.round(clamp((c.rpm - (carInfo().rpmLow || 3600)) / ((carInfo().rpmHigh || 7600) - (carInfo().rpmLow || 3600)), 0, 1) * 15);
   ledEls.forEach((el, i) => el.classList.toggle("on", i < lit));
   const wear = 1 - c.wear;
   const t = $("tyre").firstElementChild; t.style.width = `${Math.max(wear * 100, 2)}%`; t.style.background = wear > 0.6 ? "#2fd26b" : wear > 0.35 ? "#f4c20d" : "#ff3b30";
