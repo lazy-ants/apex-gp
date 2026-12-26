@@ -19,6 +19,8 @@ jobs:
         run: GOOS=js GOARCH=wasm go vet ./cmd/...
       - name: The WebAssembly build compiles
         run: make web
+      - name: The trimmed three.js has every class the page uses
+        run: node scripts/check-vendor.mjs
       - name: Drive a short race of the built game in Node
         run: node scripts/smoke.mjs
       - name: The page scripts parse

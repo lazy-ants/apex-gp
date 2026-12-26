@@ -23,6 +23,7 @@ test:
 
 # Plays a few frames of the built wasm in Node. Needs Node 18 or newer.
 smoke: web
+	node scripts/check-vendor.mjs
 	node scripts/smoke.mjs
 
 serve: web
