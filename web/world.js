@@ -202,7 +202,8 @@ export class World {
       const pos = [], uv = [], idx = [];
       const H = 1.25;
       for (let k = 0; k <= n; k++) {
-        const u = k * this.tv.step / 24;
+        // Seen from the road, the right-hand wall runs right to left: flip it so the ads read correctly.
+        const u = (k * this.tv.step / 24) * (side > 0 ? 1 : -1);
         const lo = this.edge(k, side * wall, 0), hi = this.edge(k, side * wall, H);
         pos.push(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z);
         uv.push(u, 0, u, 1);

@@ -3,6 +3,7 @@ import { World, TIMES, toScene } from "./world.js";
 import { CarModel, LIVERIES } from "./car.js";
 import { Effects } from "./fx.js";
 import { Sound } from "./sound.js";
+import { Post } from "./post.js";
 
 const $ = id => document.getElementById(id);
 const touchUI = matchMedia("(pointer: coarse)").matches;
@@ -25,12 +26,15 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+const post = new Post(renderer);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 9000);
 let W = 0, H = 0;
 function resize() {
   W = innerWidth; H = innerHeight;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touchUI ? 1.5 : 2));
   renderer.setSize(W, H, false);
+  const ds = renderer.getDrawingBufferSize(new THREE.Vector2());
+  post.setSize(ds.x, ds.y);
   camera.aspect = W / H; camera.updateProjectionMatrix();
   const lines = $("lines"); lines.width = W; lines.height = H;
   if (fx) fx.resize(H * renderer.getPixelRatio());
@@ -299,7 +303,7 @@ function emitEffects(dt, c) {
     let amount = smoke * (rear ? 1 : 0.7) + (rear ? c.spin * 0.8 : c.lock * 0.9);
     const dust = c.surface === 2 && c.speed > 8;
     if (dust) amount = Math.max(amount, clamp(c.speed / 60, 0.2, 1) * 0.8);
-    smokeAcc[i] += amount * dt * 70;
+    smokeAcc[i] += amount * dt * 40;
     while (smokeAcc[i] >= 1) { smokeAcc[i]--; fx.tyreSmoke(wheels[i].x, 0, wheels[i].z, vel.x, vel.z, Math.min(amount, 1), dust); }
     if (amount <= 0.001) smokeAcc[i] = 0;
   }
@@ -459,7 +463,7 @@ function frame(now) {
   if (active) emitEffects(dt, c);
   if (!paused) fx.update(dt);
   updateCamera(dt, c, a);
-  renderer.render(world.scene, camera);
+  post.render(world.scene, camera, { speed: c.speed, time: now / 1000 });
   if (started && !paused) { updateHud(cur); speedLines(c, now / 1000); }
   sound.update(c, active && cur.phase !== "ready");
 }

@@ -95,7 +95,7 @@ export class Effects {
     const col = dust ? [0.55, 0.45, 0.32] : [0.86, 0.86, 0.88];
     this.smoke.emit(x + (r() - 0.5) * 0.3, y + 0.15, z + (r() - 0.5) * 0.3,
       vx * 0.25 + (r() - 0.5) * 1.5, 0.8 + r() * 1.6, vz * 0.25 + (r() - 0.5) * 1.5,
-      0.9 + r() * 0.9, 0.9 + amount, 4 + amount * 4, (dust ? 0.5 : 0.4) * (0.4 + amount * 0.6), col[0], col[1], col[2], -0.2, 1.2);
+      0.9 + r() * 0.9, 0.9 + amount, 3 + amount * 3, (dust ? 0.45 : 0.28) * (0.4 + amount * 0.6), col[0], col[1], col[2], -0.2, 1.2);
   }
 
   sparks(x, y, z, vx, vz, count, power = 1) {
