@@ -1,0 +1,448 @@
+import * as THREE from "./vendor/three.min.js";
+import { World, TIMES, toScene } from "./world.js";
+import { CarModel, LIVERIES } from "./car.js";
+import { Effects } from "./fx.js";
+import { Sound } from "./sound.js";
+
+const $ = id => document.getElementById(id);
+const touchUI = matchMedia("(pointer: coarse)").matches;
+const portrait = matchMedia("(pointer: coarse) and (orientation: portrait)");
+const fmt = t => (t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, "0")}` : "--");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+const settings = {
+  laps: +(localStorage.getItem("apex-gp-laps") || 3),
+  time: localStorage.getItem("apex-gp-time") || "golden",
+  livery: +(localStorage.getItem("apex-gp-livery") || 0),
+};
+
+// ---- the page and the renderer ---------------------------------------------
+const canvas = $("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 9000);
+let W = 0, H = 0;
+function resize() {
+  W = innerWidth; H = innerHeight;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, touchUI ? 1.5 : 2));
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+  const lines = $("lines"); lines.width = W; lines.height = H;
+  if (fx) fx.resize(H * renderer.getPixelRatio());
+}
+
+// ---- state --------------------------------------------------------------------
+let world = null, tv = null, car = null, ghost = null, fx = null;
+const sound = new Sound();
+let cur = null, prev = null, running = false, paused = false, started = false;
+let seed = 1;
+const keys = new Set();
+const pad = { left: false, right: false, gas: false, brake: false, drs: false };
+let camMode = 0, camHeading = 0, camPos = new THREE.Vector3(), shake = 0, introT = 0, msgTimer = 0;
+let lapTimes = [], voidLaps = new Set(), lastLapNo = 1, bestEver = 0;
+let acc = 0, last = 0, prevThrottle = 0;
+const smokeAcc = [0, 0, 0, 0];
+
+// ---- loading the game ---------------------------------------------------------
+async function boot() {
+  const go = new Go();
+  const wasm = await WebAssembly.instantiateStreaming(fetch("game.wasm"), go.importObject).catch(async () => {
+    const buf = await (await fetch("game.wasm")).arrayBuffer();
+    return WebAssembly.instantiate(buf, go.importObject);
+  });
+  const ready = new Promise(r => { window.onGameReady = r; });
+  go.run(wasm.instance);
+  await ready;
+  newRaceNow();
+  world = new World(renderer, tv);
+  car = new CarModel(settings.livery);
+  world.scene.add(car.root);
+  addHeadlights();
+  ghost = makeGhost();
+  world.scene.add(ghost.root);
+  fx = new Effects(world.scene);
+  world.setTime(settings.time);
+  resize();
+  buildMenu();
+  const go_ = $("go"); go_.disabled = false; go_.textContent = "Start the race";
+  requestAnimationFrame(frame);
+}
+
+function newRaceNow() {
+  seed = Math.floor(Math.random() * 2 ** 32);
+  window.newRace(seed, settings.laps);
+  window.autopilot(location.hash === "#autopilot"); // a demo mode: the built-in driver races
+  tv = JSON.parse(window.track());
+  prev = cur = JSON.parse(window.step(0, 0, 0, 0, false));
+  lapTimes = []; voidLaps = new Set(); lastLapNo = 1; bestEver = 0;
+}
+
+function makeGhost() {
+  const g = new CarModel(0);
+  const mat = new THREE.MeshBasicMaterial({ color: 0x55e0ff, transparent: true, opacity: 0.32, depthWrite: false });
+  g.root.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
+  g.root.visible = false;
+  return g;
+}
+
+function addHeadlights() {
+  car.lights = [];
+  for (const s of [-1, 1]) {
+    const l = new THREE.SpotLight(0xfff2d4, 0, 170, 0.42, 0.55, 1.4);
+    l.position.set(2.3, 0.4, s * 0.35);
+    const tg = new THREE.Object3D(); tg.position.set(40, -0.5, s * 0.2);
+    car.root.add(l, tg); l.target = tg; car.lights.push(l);
+  }
+}
+
+// ---- menu ---------------------------------------------------------------------
+function chips(host, items, selected, onPick) {
+  host.innerHTML = "";
+  items.forEach(([value, label]) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (value === selected ? " sel" : ""); b.textContent = label;
+    b.onclick = () => { onPick(value); chips(host, items, value, onPick); };
+    host.appendChild(b);
+  });
+}
+function buildMenu() {
+  chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; localStorage.setItem("apex-gp-laps", v); newRaceNow(); });
+  chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; localStorage.setItem("apex-gp-time", v); world.setTime(v); applyNight(); });
+  chips($("liveryChoices"), LIVERIES.map((l, i) => [i, l.name]), settings.livery, v => { settings.livery = v; localStorage.setItem("apex-gp-livery", v); car.setLivery(v); });
+  applyNight();
+}
+function applyNight() { for (const l of car.lights) l.intensity = world.nightMode ? 1800 : 0; }
+
+function startRace() {
+  sound.start();
+  if (touchUI) { lockLandscape(); if (canFull && !isFull()) toggleFull(); }
+  $("menu").hidden = true; $("results").hidden = true; $("hud").hidden = false;
+  window.begin(); started = true; running = true; paused = false;
+  acc = 0; last = performance.now();
+}
+function restart() {
+  if (!started) return;
+  $("results").hidden = true; $("pause").hidden = true;
+  newRaceNow(); fx.smoke.life.fill(0); fx.glow.life.fill(0);
+  world.setLights(0); window.begin(); running = true; paused = false; acc = 0; last = performance.now();
+  $("hud").hidden = false;
+}
+
+// ---- input -----------------------------------------------------------------------
+function readInput() {
+  let steer = 0, thr = 0, brk = 0, drs = false;
+  if (keys.has("ArrowLeft") || keys.has("a") || keys.has("A") || pad.left) steer += 1;
+  if (keys.has("ArrowRight") || keys.has("d") || keys.has("D") || pad.right) steer -= 1;
+  if (keys.has("ArrowUp") || keys.has("w") || keys.has("W") || pad.gas) thr = 1;
+  if (keys.has("ArrowDown") || keys.has("s") || keys.has("S") || pad.brake) brk = 1;
+  if (keys.has(" ") || pad.drs) drs = true;
+  const gp = (navigator.getGamepads && [...navigator.getGamepads()].find(Boolean)) || null;
+  if (gp) {
+    const ax = gp.axes[0] || 0;
+    if (Math.abs(ax) > 0.08) steer = -ax;
+    const rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
+    if (rt > 0.05) thr = Math.max(thr, rt);
+    if (lt > 0.05) brk = Math.max(brk, lt);
+    if (gp.buttons[0] && gp.buttons[0].pressed) drs = true;
+  }
+  return [clamp(steer, -1, 1), thr, brk, drs];
+}
+addEventListener("keydown", e => {
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+  if (e.repeat) { keys.add(e.key); return; }
+  keys.add(e.key);
+  const k = e.key.toLowerCase();
+  if ((e.key === "Enter") && !started && !$("go").disabled) startRace();
+  else if (e.key === "Enter" && paused) resume();
+  else if (k === "r") restart();
+  else if (k === "c") camMode = (camMode + 1) % 3;
+  else if (k === "t") cycleTime();
+  else if (k === "l") { settings.livery = (settings.livery + 1) % LIVERIES.length; car.setLivery(settings.livery); localStorage.setItem("apex-gp-livery", settings.livery); }
+  else if (k === "m") setMuted(!sound.muted);
+  else if (k === "f") toggleFull();
+  else if (k === "p" || e.key === "Escape") { paused ? resume() : pause(); }
+});
+addEventListener("keyup", e => keys.delete(e.key));
+function cycleTime() {
+  const names = Object.keys(TIMES);
+  settings.time = names[(names.indexOf(settings.time) + 1) % names.length];
+  localStorage.setItem("apex-gp-time", settings.time);
+  world.setTime(settings.time); applyNight();
+}
+function hold(id, key) {
+  const el = $(id);
+  const set = v => { pad[key] = v; el.classList.toggle("on", v); };
+  el.addEventListener("pointerdown", e => { e.preventDefault(); el.setPointerCapture(e.pointerId); set(true); sound.start(); });
+  for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(t, () => set(false));
+  el.addEventListener("contextmenu", e => e.preventDefault());
+}
+hold("left", "left"); hold("right", "right"); hold("gas", "gas"); hold("brake", "brake"); hold("drsBtn", "drs");
+$("camBtn").addEventListener("click", () => { camMode = (camMode + 1) % 3; });
+$("pauseBtn").addEventListener("click", () => pause());
+const muteBtn = $("muteBtn");
+function setMuted(m) { sound.setMuted(m); muteBtn.textContent = m ? "🔇" : "🔊"; }
+muteBtn.addEventListener("click", () => setMuted(!sound.muted));
+muteBtn.textContent = sound.muted ? "🔇" : "🔊";
+
+// ---- pause, full screen and landscape ----------------------------------------------
+function pause() { if (!running || paused) return; paused = true; for (const k in pad) pad[k] = false; keys.clear(); $("pause").hidden = false; }
+function resume() { paused = false; $("pause").hidden = true; last = performance.now(); }
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+addEventListener("blur", pause);
+addEventListener("pagehide", pause);
+$("resume").onclick = resume;
+const root = document.documentElement;
+const canFull = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function toggleFull() {
+  if (isFull()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  const req = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (req) Promise.resolve(req.call(root)).then(lockLandscape).catch(() => {});
+}
+function lockLandscape() { try { screen.orientation.lock("landscape").catch(() => {}); } catch { /* not supported */ } }
+const fsButton = $("fsBtn");
+if (canFull) fsButton.classList.add("can");
+fsButton.addEventListener("click", toggleFull);
+document.addEventListener("fullscreenchange", () => { fsButton.textContent = isFull() ? "✕" : "⛶"; });
+if (/iPhone|iPod/.test(navigator.userAgent) && !canFull && !navigator.standalone) {
+  $("iosBtn").hidden = false;
+  $("iosBtn").onclick = () => { $("iosHelp").hidden = false; };
+  $("iosClose").onclick = () => { $("iosHelp").hidden = true; };
+}
+$("go").onclick = startRace;
+$("again").onclick = restart;
+addEventListener("resize", resize);
+
+// ---- the camera --------------------------------------------------------------------
+const UP = new THREE.Vector3(0, 1, 0);
+function updateCamera(dt, c, alpha) {
+  const pos = toScene(c.x, c.y, 0);
+  const fwd = new THREE.Vector3(Math.cos(c.heading), 0, -Math.sin(c.heading));
+  const speedK = clamp(c.speed / 95, 0, 1);
+  let fov = 60 + speedK * 20 + (c.drs ? 3 : 0);
+  if (!started || cur.phase === "ready") {
+    introT += dt;
+    const a = introT * 0.35 + 0.8;
+    camera.position.set(pos.x + Math.cos(a) * 8.5, 2.1 + Math.sin(introT * 0.5) * 0.4, pos.z + Math.sin(a) * 8.5);
+    camera.lookAt(pos.x, 0.55, pos.z);
+    camHeading = c.heading; camPos.copy(camera.position);
+    fov = 50;
+  } else if (camMode === 2) {
+    const head = new THREE.Vector3(0.1, 1.12, 0).applyAxisAngle(UP, c.heading).add(pos);
+    camera.position.copy(head);
+    const look = head.clone().add(fwd.clone().multiplyScalar(30)); look.y = 0.6;
+    camera.up.set(0, 1, 0);
+    camera.lookAt(look);
+    camera.rotateZ(-clamp(c.accY * 0.0006, -0.05, 0.05));
+    fov = 74 + speedK * 18;
+  } else {
+    camHeading += wrap(c.heading + clamp(c.vy / Math.max(c.vx, 20), -0.3, 0.3) * 0.6 - camHeading) * (1 - Math.exp(-dt * 6.5));
+    const cf = new THREE.Vector3(Math.cos(camHeading), 0, -Math.sin(camHeading));
+    const far = camMode === 1;
+    const dist = (far ? 11 : 5.6) + speedK * (far ? 2.5 : 1.6);
+    const h = (far ? 4.2 : 1.9) + speedK * 0.4;
+    const target = pos.clone().addScaledVector(cf, -dist); target.y = h;
+    camera.position.lerp(target, 1 - Math.exp(-dt * 14));
+    camera.up.set(0, 1, 0);
+    const look = pos.clone().addScaledVector(fwd, far ? 9 : 7.5); look.y = far ? 0.8 : 1.0;
+    camera.lookAt(look);
+    if (far) fov -= 6;
+  }
+  shake = Math.max(shake - dt * 4, 0);
+  const sh = shake * 0.35 + speedK * 0.012 + (c.surface === 1 ? 0.05 : c.surface === 2 ? 0.12 : 0) * Math.min(c.speed / 40, 1);
+  camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh * 0.6; camera.position.z += (Math.random() - 0.5) * sh;
+  camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 6));
+  camera.updateProjectionMatrix();
+  return pos;
+}
+
+// ---- effects from the view ------------------------------------------------------------
+function emitEffects(dt, c) {
+  const pos = toScene(c.x, c.y, 0);
+  const f = new THREE.Vector3(Math.cos(c.heading), 0, -Math.sin(c.heading));
+  const r = new THREE.Vector3(Math.sin(c.heading), 0, Math.cos(c.heading));
+  const vel = f.clone().multiplyScalar(c.vx).addScaledVector(r.clone().multiplyScalar(-1), c.vy);
+  const wheels = [[1.5, -0.92], [1.5, 0.92], [-1.62, -0.92], [-1.62, 0.92]].map(([x, z]) => pos.clone().addScaledVector(f, x).addScaledVector(r, z));
+  const slip = Math.max(Math.abs(c.slipF), Math.abs(c.slipR));
+  const smoke = clamp((slip - 0.1) * 6, 0, 1) * Math.min(c.speed / 30, 1);
+  for (let i = 0; i < 4; i++) {
+    const rear = i >= 2;
+    let amount = smoke * (rear ? 1 : 0.7) + (rear ? c.spin * 0.8 : c.lock * 0.9);
+    const dust = c.surface === 2 && c.speed > 8;
+    if (dust) amount = Math.max(amount, clamp(c.speed / 60, 0.2, 1) * 0.8);
+    smokeAcc[i] += amount * dt * 70;
+    while (smokeAcc[i] >= 1) { smokeAcc[i]--; fx.tyreSmoke(wheels[i].x, 0, wheels[i].z, vel.x, vel.z, Math.min(amount, 1), dust); }
+    if (amount <= 0.001) smokeAcc[i] = 0;
+  }
+  // Sparks off the kerbs at speed and from the floor in a hard corner.
+  if (c.surface === 1 && c.speed > 45 && Math.random() < dt * 14) fx.sparks(wheels[2].x, 0.05, wheels[2].z, vel.x, vel.z, 3, 0.6);
+  if (c.speed > 70 && Math.abs(c.accY) > 38 && Math.random() < dt * 40) {
+    const w = c.accY > 0 ? wheels[3] : wheels[2];
+    fx.sparks(w.x, 0.04, w.z, vel.x, vel.z, 2, 0.7);
+  }
+  // A flame from the exhaust when the driver lifts.
+  const lift = prevThrottle > 0.6 && c.throttle < 0.25 && c.rpm > 9000 && c.speed > 50;
+  if (lift) { car.flame.visible = true; car.flameT = 0.09; }
+  if (car.flameT > 0) { car.flameT -= dt; fx.flame(pos.x - f.x * 3.0, 0.56, pos.z - f.z * 3.0, vel.x, vel.z); if (car.flameT <= 0) car.flame.visible = false; }
+  prevThrottle = c.throttle;
+  // Tail lights and brake discs glow harder in the dusk.
+}
+
+// ---- events and messages -----------------------------------------------------------------
+function message(text, kind = "", ms = 2200) {
+  const m = $("msg"); m.textContent = text; m.className = "show " + kind;
+  clearTimeout(msgTimer); msgTimer = setTimeout(() => { m.className = ""; }, ms);
+}
+function handle(e, c) {
+  sound.event(e);
+  switch (e.kind) {
+    case "go": message("LIGHTS OUT", "lights", 1400); break;
+    case "jump": message("JUMP START  +5s", "bad", 2600); break;
+    case "cut": message("TRACK LIMITS  LAP TIME DELETED", "bad", 2600); voidLaps.add(lastLapNo); $("laptime").classList.add("bad"); break;
+    case "wall": shake = Math.min(1, e.value / 35); if (world) { const p = toScene(c.x, c.y, 0); fx.sparks(p.x, 0.5, p.z, 0, 0, 30, 1.5); }; break;
+    case "best": message(`NEW BEST LAP  ${fmt(e.value)}`, "good", 2600); bestEver = e.value; break;
+    case "lap": lapTimes.push(e.value); lastLapNo += 1; $("laptime").classList.remove("bad"); break;
+    case "finish": finish(); break;
+  }
+}
+function finish() {
+  running = false;
+  setTimeout(() => {
+    const total = cur.total;
+    let rows = "";
+    lapTimes.forEach((t, i) => {
+      const isVoid = voidLaps.has(i + 1);
+      const best = !isVoid && Math.abs(t - cur.best) < 1e-9;
+      rows += `<tr><td>Lap ${i + 1}</td><td class="${isVoid ? "void" : best ? "bestlap" : ""}">${fmt(t)}</td></tr>`;
+    });
+    $("resultBody").innerHTML = `<table><tr><th>Lap</th><th>Time</th></tr>${rows}${cur.penalty ? `<tr><td>Jump start</td><td>+${cur.penalty.toFixed(0)}.000</td></tr>` : ""}<tr><td><b>Race</b></td><td><b>${fmt(total)}</b></td></tr></table><p>Best lap <b style="color:#c58bff">${fmt(cur.best)}</b></p>`;
+    $("results").hidden = false;
+  }, 1800);
+}
+
+// ---- the HUD ------------------------------------------------------------------------------
+const leds = $("leds");
+for (let i = 0; i < 15; i++) { const d = document.createElement("i"); d.className = i < 5 ? "g" : i < 10 ? "r" : "b"; leds.appendChild(d); }
+const ledEls = [...leds.children];
+const lightEls = [...$("lights").children];
+const sectorEls = [...$("sectors").children];
+const mini = $("minimap"), mctx = mini.getContext("2d");
+let miniBounds = null;
+function drawMinimap(c, g) {
+  const w = mini.width, h = mini.height;
+  mctx.clearRect(0, 0, w, h);
+  if (!miniBounds) {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i < tv.points.length; i += 2) { x0 = Math.min(x0, tv.points[i]); x1 = Math.max(x1, tv.points[i]); y0 = Math.min(y0, tv.points[i + 1]); y1 = Math.max(y1, tv.points[i + 1]); }
+    const s = Math.min((w - 36) / (x1 - x0), (h - 36) / (y1 - y0));
+    miniBounds = { s, ox: (w - (x1 - x0) * s) / 2 - x0 * s, oy: (h + (y1 - y0) * s) / 2 + y0 * s };
+  }
+  const { s, ox, oy } = miniBounds;
+  const X = x => ox + x * s, Y = y => oy - y * s;
+  mctx.lineJoin = "round"; mctx.lineCap = "round";
+  const path = () => { mctx.beginPath(); for (let i = 0; i < tv.points.length; i += 2) mctx[i ? "lineTo" : "moveTo"](X(tv.points[i]), Y(tv.points[i + 1])); mctx.closePath(); };
+  path(); mctx.strokeStyle = "#000a"; mctx.lineWidth = 12; mctx.stroke();
+  path(); mctx.strokeStyle = "#e9ecf4"; mctx.lineWidth = 7; mctx.stroke();
+  mctx.fillStyle = "#e10600"; mctx.fillRect(X(tv.points[0]) - 8, Y(tv.points[1]) - 2, 16, 4);
+  if (g) { mctx.fillStyle = "#55e0ff"; mctx.beginPath(); mctx.arc(X(g.X), Y(g.Y), 7, 0, 7); mctx.fill(); }
+  mctx.save(); mctx.translate(X(c.x), Y(c.y)); mctx.rotate(-c.heading);
+  mctx.fillStyle = "#e10600"; mctx.strokeStyle = "#fff"; mctx.lineWidth = 3;
+  mctx.beginPath(); mctx.moveTo(11, 0); mctx.lineTo(-8, 8); mctx.lineTo(-8, -8); mctx.closePath(); mctx.fill(); mctx.stroke(); mctx.restore();
+}
+let lastHud = "";
+function updateHud(v) {
+  const c = v.car;
+  const kmh = Math.round(c.speed * 3.6);
+  $("kmh").textContent = kmh;
+  $("gear").textContent = c.speed < 1 && v.phase !== "racing" ? "N" : c.gear;
+  const lit = Math.round(clamp((c.rpm - 6500) / (12500 - 6500), 0, 1) * 15);
+  ledEls.forEach((el, i) => el.classList.toggle("on", i < lit));
+  $("drs").classList.toggle("on", c.drs);
+  const wear = 1 - c.wear;
+  const t = $("tyre").firstElementChild; t.style.width = `${Math.max(wear * 100, 2)}%`; t.style.background = wear > 0.6 ? "#2fd26b" : wear > 0.35 ? "#f4c20d" : "#ff3b30";
+  $("lapno").textContent = `${Math.min(v.lap, v.laps)}/${v.laps}`;
+  $("laptime").textContent = v.phase === "racing" || v.phase === "finished" ? fmt(v.lapTime) : "0:00.000";
+  $("last").textContent = fmt(v.last); $("best").textContent = fmt(v.best);
+  sectorEls.forEach((el, i) => {
+    let cls = "";
+    if (i < v.sector) cls = v.bestSectors[i] > 0 && v.sectors[i] <= v.bestSectors[i] + 1e-9 ? "good" : v.bestSectors[i] > 0 ? "slow" : "good";
+    else if (i === v.sector && v.phase === "racing") cls = "cur";
+    el.className = cls;
+  });
+  const d = $("deltanum"), fill = $("deltafill");
+  if (v.hasDelta) {
+    const x = clamp(v.delta / 2, -1, 1) * 50;
+    fill.style.left = x < 0 ? `${50 + x}%` : "50%"; fill.style.width = `${Math.abs(x)}%`; fill.style.background = v.delta <= 0 ? "#2fd26b" : "#ff3b30";
+    d.textContent = (v.delta > 0 ? "+" : "−") + Math.abs(v.delta).toFixed(3); d.style.color = v.delta <= 0 ? "#2fd26b" : "#ff6b60";
+  } else { fill.style.width = "0"; d.textContent = ""; }
+  lightEls.forEach((el, i) => el.classList.toggle("on", i < v.lights));
+  $("lights").classList.toggle("show", v.lights > 0);
+  drawMinimap(c, v.ghost ? { X: v.ghost.x, Y: v.ghost.y } : null);
+}
+const linesCtx = $("lines").getContext("2d");
+function speedLines(c, t) {
+  const w = $("lines").width, h = $("lines").height;
+  linesCtx.clearRect(0, 0, w, h);
+  const k = clamp((c.speed - 55) / 40, 0, 1) + (c.drs ? 0.15 : 0);
+  if (k <= 0.02) return;
+  linesCtx.lineWidth = 2; linesCtx.strokeStyle = `rgba(255,255,255,${0.16 * k})`;
+  const cx = w / 2, cy = h * 0.52, R = Math.hypot(w, h) / 2;
+  for (let i = 0; i < 38; i++) {
+    const a = (i * 2.399 + Math.floor(t * 18) * 0.37 * (i % 3)) % (Math.PI * 2);
+    const r0 = R * (0.52 + ((i * 53) % 17) / 60), r1 = r0 + R * (0.12 + k * 0.28);
+    linesCtx.beginPath(); linesCtx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0 * 0.8); linesCtx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1 * 0.8); linesCtx.stroke();
+  }
+}
+
+// ---- the loop ---------------------------------------------------------------------------------
+const FIXED = 1 / 60;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!world) return;
+  const dt = Math.min((now - last) / 1000 || 0, 0.1); last = now;
+  const active = started && running && !paused && !portrait.matches;
+  if (active) {
+    acc += dt;
+    let n = 0;
+    const [steer, thr, brk, drs] = readInput();
+    while (acc >= FIXED && n++ < 6) {
+      prev = cur;
+      cur = JSON.parse(window.step(FIXED, steer, thr, brk, drs));
+      acc -= FIXED;
+      for (const e of cur.events || []) handle(e, cur.car);
+    }
+    if (n >= 6) acc = 0;
+  } else if (!started) {
+    // Idle on the grid for the menu's camera.
+    cur = JSON.parse(window.step(0, 0, 0, 0, false)); prev = cur;
+  }
+  const a = active ? acc / FIXED : 1;
+  const c = lerpCar(prev.car, cur.car, a);
+  car.update(c, dt);
+  const pos = toScene(c.x, c.y, 0);
+  car.root.position.set(pos.x, 0, pos.z);
+  car.root.visible = !(camMode === 2 && started && cur.phase !== "ready") || true;
+  world.setLights(cur.lights);
+  world.follow(pos);
+  if (cur.ghost) {
+    const gp = toScene(cur.ghost.x, cur.ghost.y, 0);
+    ghost.root.visible = true; ghost.root.position.set(gp.x, 0, gp.z); ghost.root.rotation.y = cur.ghost.h;
+  } else ghost.root.visible = false;
+  if (active) emitEffects(dt, c);
+  if (!paused) fx.update(dt);
+  updateCamera(dt, c, a);
+  renderer.render(world.scene, camera);
+  if (started && !paused) { updateHud(cur); speedLines(c, now / 1000); }
+  sound.update(c, active && cur.phase !== "ready");
+}
+function lerpCar(p, q, a) {
+  if (a >= 1 || !p) return q;
+  const o = { ...q };
+  o.x = p.x + (q.x - p.x) * a; o.y = p.y + (q.y - p.y) * a;
+  o.heading = p.heading + wrap(q.heading - p.heading) * a;
+  return o;
+}
+boot().catch(err => { console.error(err); $("go").textContent = "Could not load the game"; });
