@@ -16,6 +16,37 @@ function canvasTexture(w, h, draw, repeat = true) {
   return t;
 }
 
+// Turns a greyscale height picture into a tangent space normal map, wrapping at
+// the edges so it tiles. Used to give asphalt and grass a surface the light
+// can catch.
+export function normalMapFrom(source, strength = 2, repeat = true) {
+  const w = source.width, h = source.height;
+  const src = source.getContext("2d").getImageData(0, 0, w, h).data;
+  const out = document.createElement("canvas");
+  out.width = w; out.height = h;
+  const g = out.getContext("2d"), img = g.createImageData(w, h);
+  const hAt = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (hAt(x + 1, y) - hAt(x - 1, y)) * strength, dy = (hAt(x, y + 1) - hAt(x, y - 1)) * strength;
+      const len = Math.hypot(dx, dy, 1), o = (y * w + x) * 4;
+      img.data[o] = (-dx / len * 0.5 + 0.5) * 255; img.data[o + 1] = (dy / len * 0.5 + 0.5) * 255; img.data[o + 2] = (1 / len * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(out);
+  t.anisotropy = 8;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+function heightCanvas(w, h, draw) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  return c;
+}
+
 // A small seeded random generator, so the scenery is the same on every visit.
 function rng(seed) {
   let s = seed >>> 0;
@@ -106,6 +137,34 @@ export class World {
       g.fillRect(w * 0.006, 0, w * 0.014, h);
       g.fillRect(w * 0.98, 0, w * 0.014, h);
     });
+    // Surface detail: tiny stones in the asphalt (rougher where the tyres have not
+    // been, smoother and shinier on the rubbered line) and blades in the grass.
+    const stones = heightCanvas(512, 512, (g, w, h) => {
+      g.fillStyle = "#808080"; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 60000; i++) {
+        const v = 90 + r() * 120 | 0, s = 0.6 + r() * 1.4;
+        g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(r() * w, r() * h, s, 0, 7); g.fill();
+      }
+    });
+    this.normAsphalt = normalMapFrom(stones, 2.2);
+    this.normAsphalt.repeat.set(5, 12);
+    const rough = heightCanvas(256, 256, (g, w, h) => {
+      g.fillStyle = "#e6e6e6"; g.fillRect(0, 0, w, h);
+      const grad = g.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0.18, "rgba(0,0,0,0)"); grad.addColorStop(0.5, "rgba(0,0,0,0.42)"); grad.addColorStop(0.82, "rgba(0,0,0,0)");
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 3000; i++) { const v = 150 + r() * 90 | 0; g.fillStyle = `rgba(${v},${v},${v},0.35)`; g.fillRect(r() * w, r() * h, 2, 2); }
+    });
+    this.roughAsphalt = new THREE.CanvasTexture(rough);
+    const blades = heightCanvas(256, 256, (g, w, h) => {
+      g.fillStyle = "#707070"; g.fillRect(0, 0, w, h);
+      g.lineWidth = 1.2;
+      for (let i = 0; i < 5000; i++) {
+        const v = 100 + r() * 130 | 0, x = r() * w, y = r() * h;
+        g.strokeStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 3, y + 3 + r() * 5); g.stroke();
+      }
+    });
+    this.normGrass = normalMapFrom(blades, 2.4);
     this.texKerb = canvasTexture(64, 128, (g, w, h) => {
       g.fillStyle = "#d9262b"; g.fillRect(0, 0, w, h / 2);
       g.fillStyle = "#f4f4f4"; g.fillRect(0, h / 2, w, h / 2);
@@ -145,8 +204,8 @@ export class World {
   }
 
   buildGround() {
-    const t = this.texGrass; t.repeat.set(120, 120);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
+    const t = this.texGrass; t.repeat.set(120, 120); this.normGrass.repeat.set(900, 900);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ map: t, normalMap: this.normGrass, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 1 }));
     m.rotation.x = -Math.PI / 2; m.position.set(300, -0.06, -200); m.receiveShadow = true;
     this.ground = m; this.scene.add(m);
     this.groundMat = m.material;
@@ -156,7 +215,7 @@ export class World {
     const n = this.pts.length, hw = this.tv.halfWidth, wall = this.tv.wall, kerb = this.tv.kerb;
     this.texAsphalt.repeat.set(1, 1);
     const road = new THREE.Mesh(this.ribbon(0, n, -hw, hw, 0.02, 1 / 12),
-      new THREE.MeshStandardMaterial({ map: this.texAsphalt, roughness: 0.9, metalness: 0 }));
+      new THREE.MeshStandardMaterial({ map: this.texAsphalt, normalMap: this.normAsphalt, normalScale: new THREE.Vector2(0.22, 0.22), roughnessMap: this.roughAsphalt, roughness: 1, metalness: 0 }));
     road.receiveShadow = true; this.scene.add(road);
     this.road = road;
     // Mown run-off on both sides, from the kerb to the barrier.
