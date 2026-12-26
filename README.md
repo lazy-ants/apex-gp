@@ -4,9 +4,26 @@ A 3D open-wheel racing game that runs in the browser. One circuit, one car, one 
 
 **Play it:** https://lazy-ants.github.io/apex-gp/
 
-![Apex GP at golden hour](docs/screenshot.jpg)
+![Apex GP at golden hour](docs/track-parco-reale.jpg)
 
-The car is invented. There are no real teams, drivers or brands. The physics is an arcade simulation: it behaves like a high-downforce racing car, but it is not a licensed or calibrated model of any real one.
+The car is invented. There are no real teams, drivers or brands, and the circuits carry made-up names. The physics is an arcade simulation: it behaves like a high-downforce racing car, but it is not a licensed or calibrated model of any real one.
+
+## Tracks
+
+Three circuits are drawn after real autodromes and a fourth is the original fictional one. The layouts are hand-drawn and simplified: the order of the corners, the long straights and the overall shape follow the real places, but exact radii, run-off and elevation do not. They are not survey data and not licensed.
+
+| Track | After | Length | Character |
+| --- | --- | --- | --- |
+| Parco Reale | Monza | 5.0 km | A very long start straight, chicanes, fast sweeps and a big final corner. Flat out most of the way. |
+| Forêt Rapide | Spa-Francorchamps | 6.6 km | A hairpin right after the line, a long straight, a hairpin and a double-apex left, a long run through the forest. |
+| Colina Verde | Interlagos | 4.5 km | Anti-clockwise, an S after the line, a long back straight and a run of left-handers. |
+| Apex Park | none | 3.7 km | The original circuit: a hairpin, a sweeping right and a chicane. |
+
+Pick the track in the menu, or open the page with `?track=spa` (`monza`, `spa`, `interlagos`, `apex`).
+
+| | | |
+| --- | --- | --- |
+| ![Parco Reale](docs/track-parco-reale.jpg) | ![Forêt Rapide](docs/track-foret-rapide.jpg) | ![Colina Verde](docs/track-colina-verde.jpg) |
 
 ## How to play
 
@@ -46,6 +63,8 @@ The rules live in Go (`internal/sim`) and run in the browser as WebAssembly. The
 | `web/` | Three.js scene (`world.js`, `car.js`, `fx.js`), Web Audio synth (`sound.js`), HUD and input (`main.js`). |
 | `web/vendor` | A tree-shaken build of Three.js, see `web/vendor/README.md`. |
 
+The picture is drawn through a post-processing chain: the scene is rendered to a floating point buffer, the bright parts are blurred into a four-level bloom, and a last pass adds speed blur towards the edges, a little lens colour fringing, film tone mapping, a vignette and grain. Asphalt and grass carry normal and roughness maps, the rubbered racing line is smoother and shinier than the rest, and the sun, shadows and sky change with the light you pick. If the browser cannot render to floating point targets the game falls back to plain rendering.
+
 Everything is procedural: textures are drawn on canvas, the car and the grandstands are built from code, and the engine note is synthesised. There are no image or audio assets to download.
 
 ## Run it locally
@@ -56,12 +75,12 @@ You need Go 1.26 and Node 20.
 make web      # builds dist/ with versioned file URLs
 make serve    # http://localhost:8080
 make test     # go vet and go test -race
-make smoke    # loads the built wasm in Node and drives a short race
+make smoke    # checks the trimmed three.js bundle, then loads the built wasm in Node and drives a short race
 ```
 
 ## Tests
 
-The Go tests check the physics against things a driver would notice: 0 to 100 km/h in about two to three seconds, a top speed between 320 and 365 km/h, braking distances, cornering grip, that DRS opens and closes at the right moments, that the barrier stops the car, that lap and sector times add up, that a cut voids the lap, and that races are repeatable. CI also builds the WebAssembly module and runs a Node smoke test against it.
+The Go tests check the physics against things a driver would notice: 0 to 100 km/h in about two to three seconds, a top speed between 320 and 365 km/h, braking distances, cornering grip, that DRS opens and closes at the right moments, that the barrier stops the car, that lap and sector times add up, that a cut voids the lap, and that races are repeatable. Every circuit is checked to be a closed loop with drivable corners and no stretch of road that comes within barrier distance of another, and the built-in driver must finish a valid lap on each. CI also builds the WebAssembly module, checks that the trimmed three.js has every class the page uses, and runs a Node smoke test against the built game.
 
 ## License
 
