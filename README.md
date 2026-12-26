@@ -1,12 +1,12 @@
 # Apex GP
 
-A 3D open-wheel racing game that runs in the browser. One circuit, one car, one rule: beat your own ghost.
+A 3D track-day game that runs in the browser. A modern sports coupe, four circuits, one rule: beat your own ghost.
 
 **Play it:** https://lazy-ants.github.io/apex-gp/
 
 ![Apex GP at golden hour](docs/track-parco-reale.jpg)
 
-The car is invented. There are no real teams, drivers or brands, and the circuits carry made-up names. The physics is an arcade simulation: it behaves like a high-downforce racing car, but it is not a licensed or calibrated model of any real one.
+The car is invented. There are no real teams, drivers or brands, and the circuits carry made-up names. The physics is an arcade simulation: a 1500 kg, 400 kW mid-engined coupe with a six-speed gearbox that does 0 to 100 km/h in about four seconds and tops out near 310 km/h. It is not a licensed or calibrated model of any real car.
 
 ## Tracks
 
@@ -27,7 +27,7 @@ Pick the track in the menu, or open the page with `?track=spa` (`monza`, `spa`, 
 
 ## How to play
 
-Pick the number of laps, the light (day, golden hour, night) and a livery, then start. Five red lights come on one by one and go out after a random hold. Move before they go out and you get a five second penalty.
+Pick the number of laps, the light (day, golden hour, night), the graphics quality and a paint colour, then start. Quality is on Auto by default: it starts at the top and steps down by itself if the frame rate cannot be held. Five red lights come on one by one and go out after a random hold. Move before they go out and you get a five second penalty.
 
 The lap is void if all four wheels leave the white line. Cut a corner like that and the lap time is deleted. The best valid lap becomes your ghost, and the bar under the lap timer shows live whether you are ahead or behind it.
 
@@ -35,7 +35,6 @@ The lap is void if all four wheels leave the white line. Cut a corner like that 
 | --- | --- | --- |
 | Steer | ← → or A D | on-screen arrows |
 | Throttle / brake | ↑ ↓ or W S | GAS / BRAKE |
-| Rear wing (DRS) | Space | DRS |
 | Camera, light, pause, restart | C, T, P, R | buttons |
 | Sound, full screen | M, F | buttons |
 
@@ -47,8 +46,8 @@ The rules live in Go (`internal/sim`) and run in the browser as WebAssembly. The
 
 - A single-track (bicycle) car with a front and a rear axle, stepped at 240 Hz.
 - Tyres with a friction circle, load-sensitive cornering stiffness and weight transfer, so braking loads the front axle and acceleration loads the rear.
-- Downforce and drag grow with the square of speed. The rear wing (DRS) cuts both, but only on a straight with the throttle down and no steering.
-- An eight-speed gearbox with shift points, engine revs and a traction control that can be assisted or not.
+- Downforce and drag grow with the square of speed. The coupe has a fixed rear wing; the open-wheel parameter set the first tests were written against is kept as a test extreme.
+- A six-speed gearbox with shift points, engine revs and a traction control that can be assisted or not.
 - Tyre wear: grip falls by up to a quarter over a long race.
 - A closed Catmull-Rom circuit of about 3.7 km with kerbs, run-off and barriers. The track is projected onto the car's position every step to give lateral offset, sector and lap.
 - Races are deterministic for a given seed and step size, which is what the tests rely on.
@@ -80,7 +79,7 @@ make smoke    # checks the trimmed three.js bundle, then loads the built wasm in
 
 ## Tests
 
-The Go tests check the physics against things a driver would notice: 0 to 100 km/h in about two to three seconds, a top speed between 320 and 365 km/h, braking distances, cornering grip, that DRS opens and closes at the right moments, that the barrier stops the car, that lap and sector times add up, that a cut voids the lap, and that races are repeatable. Every circuit is checked to be a closed loop with drivable corners and no stretch of road that comes within barrier distance of another, and the built-in driver must finish a valid lap on each. CI also builds the WebAssembly module, checks that the trimmed three.js has every class the page uses, and runs a Node smoke test against the built game.
+The Go tests check the physics against things a driver would notice: 0 to 100 km/h in three to five seconds, a top speed between 285 and 325 km/h, braking distances, cornering grip, that the open-wheel test car still opens and closes its DRS at the right moments, that the barrier stops the car, that lap and sector times add up, that a cut voids the lap, and that races are repeatable. Every circuit is checked to be a closed loop with drivable corners and no stretch of road that comes within barrier distance of another, and the built-in driver must finish a valid lap on each. CI also builds the WebAssembly module, checks that the trimmed three.js has every class the page uses, and runs a Node smoke test against the built game.
 
 ## Credits
 
