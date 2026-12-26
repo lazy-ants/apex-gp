@@ -31,6 +31,8 @@ func TestEveryCarAccelerationAndTopSpeedAreBelievable(t *testing.T) {
 		"hatch":  {4.8, 8.5, 205, 240},
 		"muscle": {3.0, 4.8, 255, 305},
 		"rear":   {2.8, 4.6, 270, 320},
+		"ev":     {1.9, 3.0, 290, 325},
+		"evgt":   {2.4, 3.8, 240, 275},
 		"super":  {2.2, 3.4, 320, 365},
 	}
 	for _, spec := range Cars() {
@@ -129,6 +131,46 @@ func TestSteeringWhileLaunchingStillMoves(t *testing.T) {
 		run(c, 3, Controls{Throttle: 1, Steer: 1}, OnTrack)
 		if c.Vx < 8 {
 			t.Errorf("%s: full lock and full throttle from rest reached only %.1f m/s in three seconds", spec.ID, c.Vx)
+		}
+	}
+}
+
+func TestAllWheelDriveLaunchesHarderThanRearDrive(t *testing.T) {
+	rwd := EVLikeRWD()
+	awd := EVLikeRWD()
+	awd.AWD = 0.5
+	time100 := func(p Params) float64 {
+		c := NewCar(p, Vec{}, 0)
+		for i := 0; i < 240*20; i++ {
+			c.Step(1.0/240, Controls{Throttle: 1}, OnTrack)
+			if c.Vx >= 100/3.6 {
+				return float64(i) / 240
+			}
+		}
+		return 20
+	}
+	if r, a := time100(rwd), time100(awd); a >= r*0.85 {
+		t.Fatalf("with the same power, all-wheel drive should get off the line clearly faster: %.2f s against %.2f s", a, r)
+	}
+}
+
+// EVLikeRWD is the electric sedan with its drive moved to the rear axle, for comparing drivelines.
+func EVLikeRWD() Params {
+	p := ElectricSedanParams()
+	p.AWD = 0
+	return p
+}
+
+func TestElectricCarsHaveOneSpeedAndShowARange(t *testing.T) {
+	for _, id := range []string{"ev", "evgt"} {
+		spec, _ := CarByID(id)
+		if !spec.Params.Electric || len(spec.Params.ShiftSpeeds) != 0 {
+			t.Errorf("%s: an electric car has one speed", id)
+		}
+		c := NewCar(spec.Params, Vec{}, 0)
+		run(c, 8, Controls{Throttle: 1}, OnTrack)
+		if c.Gear != 1 || c.RPM < spec.Params.RPMLow || c.RPM > spec.Params.RPMHigh+1 {
+			t.Errorf("%s: gear %d, motor speed %.0f outside %.0f..%.0f", id, c.Gear, c.RPM, spec.Params.RPMLow, spec.Params.RPMHigh)
 		}
 	}
 }

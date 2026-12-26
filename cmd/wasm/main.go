@@ -48,14 +48,17 @@ func main() {
 	// cars() lists the cars for the menu.
 	js.Global().Set("cars", js.FuncOf(func(_ js.Value, _ []js.Value) any {
 		type item struct {
-			ID    string `json:"id"`
-			Name  string `json:"name"`
-			Blurb string `json:"blurb"`
-			Gears int    `json:"gears"`
+			ID       string  `json:"id"`
+			Name     string  `json:"name"`
+			Blurb    string  `json:"blurb"`
+			Gears    int     `json:"gears"`
+			Electric bool    `json:"electric"`
+			RPMLow   float64 `json:"rpmLow"`
+			RPMHigh  float64 `json:"rpmHigh"`
 		}
 		var list []item
 		for _, c := range sim.Cars() {
-			list = append(list, item{c.ID, c.Name, c.Blurb, len(c.Params.ShiftSpeeds) + 1})
+			list = append(list, item{c.ID, c.Name, c.Blurb, len(c.Params.ShiftSpeeds) + 1, c.Params.Electric, c.Params.RPMLow, c.Params.RPMHigh})
 		}
 		return marshal(list)
 	}))

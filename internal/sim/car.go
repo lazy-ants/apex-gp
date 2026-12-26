@@ -15,6 +15,8 @@ type Params struct {
 	YawDamp      float64   // N m s, stands in for what a bicycle model leaves out
 	BrakeDecel   float64   // m/s^2 a driver can plan braking zones with
 	PlanGrip     float64   // the share of Mu a driver can count on in a corner (0 means all of it)
+	AWD          float64   // share of the drive sent to the front axle: 0 is rear-wheel drive
+	Electric     bool      // one speed, no gearbox: the page shows a drive mode and plays a motor, not an engine
 	ReverseSpeed float64   // m/s, top speed in reverse
 	ReverseAccel float64   // m/s^2 pulling the car backwards
 	HasDRS       bool      // an adjustable rear wing
@@ -234,6 +236,8 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	if c.Vx > p.TopSpeed { // rev limiter and top gear
 		drive = 0
 	}
+	driveF := drive * p.AWD // all-wheel drive sends its share to the front axle
+	drive -= driveF
 	if c.Assist { // traction control keeps some grip for cornering, but lets the tail step out
 		ar := math.Abs(c.SlipR)
 		cut := clamp(1-(ar-0.03)/0.08, 0.15, 1)
@@ -243,8 +247,11 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 		cut = 1 - (1-cut)*clamp((c.Vx-2)/4, 0, 1) // slip angles mean nothing at walking pace
 		drive = math.Min(drive, 0.97*grip*nR*cut)
 	}
+	if c.Assist {
+		driveF = math.Min(driveF, 0.97*grip*nF)
+	}
 	if c.Reversing {
-		drive = 0
+		drive, driveF = 0, 0
 		if c.Vx > -p.ReverseSpeed {
 			drive = -p.ReverseAccel * p.Mass
 		}
@@ -268,7 +275,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	if math.Abs(c.Vx) < 0.3 {
 		brakeTotal = math.Min(brakeTotal, math.Abs(c.Vx)*p.Mass/dt)
 	}
-	fxFront := -brakeTotal * p.BrakeBias * dir
+	fxFront := driveF - brakeTotal*p.BrakeBias*dir
 	fxRear := drive - brakeTotal*(1-p.BrakeBias)*dir
 	hb := 0.0
 	if in.Handbrake && c.Vx > 3 {
@@ -325,7 +332,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	ay := fy/p.Mass - c.Yaw*c.Vx
 	wasMoving := c.Vx
 	c.Vx += ax * dt
-	if brk > 0 && drive == 0 && wasMoving*c.Vx < 0 { // braked to a halt
+	if brk > 0 && drive == 0 && driveF == 0 && wasMoving*c.Vx < 0 { // braked to a halt
 		c.Vx = 0
 	}
 	c.Vy += ay * dt * blend

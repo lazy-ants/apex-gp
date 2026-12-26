@@ -19,6 +19,8 @@ func Cars() []CarSpec {
 		{"hatch", "Hot Hatch", "Light and nimble, but short of power on the straights.", HatchParams()},
 		{"muscle", "Muscle", "Huge power, heavy, and a tail that likes to step out.", MuscleParams()},
 		{"rear", "Rear-engine Sport", "A classic rear-engined coupe: huge traction, a light nose, and a tail that swings if you lift mid-corner.", RearEngineParams()},
+		{"ev", "Electric Sedan", "A heavy four-door with hypercar acceleration: all-wheel drive, one speed, silent punch.", ElectricSedanParams()},
+		{"evgt", "Electric GT", "A quick all-wheel-drive electric sports saloon: strong launches, composed in the corners.", ElectricGTParams()},
 		{"super", "Supercar", "Fast and glued to the road, with grip to match the speed.", SuperParams()},
 	}
 }
@@ -80,5 +82,31 @@ func RearEngineParams() Params {
 		Cf: 95000, Cr: 160000, Mu: 1.35, Power: 385e3,
 		Drag: 0.46, Down: 0.14, FrontShare: 0.38, BrakeBias: 0.66,
 		DragDRS: 1, DownDRS: 1, RollRes: 12, ReverseSpeed: 12, ReverseAccel: 3.3,
+	}
+}
+
+// ElectricSedanParams: about 2150 kg and 760 kW through all four wheels, one speed. It is
+// the quickest car off the line in the game and the heaviest in the corners.
+func ElectricSedanParams() Params {
+	return Params{
+		Name: "Electric sedan", TopSpeed: 88, ShiftSpeeds: nil, Electric: true, AWD: 0.5,
+		RPMLow: 800, RPMHigh: 16000, WearRate: 3.2e-8, YawDamp: 8500, BrakeDecel: 3.6, PlanGrip: 0.4,
+		Mass: 2150, Iz: 4300, A: 1.5, B: 1.5, CgHeight: 0.5,
+		Cf: 165000, Cr: 175000, Mu: 1.3, Power: 760e3,
+		Drag: 0.5, Down: 0.06, FrontShare: 0.4, BrakeBias: 0.6,
+		DragDRS: 1, DownDRS: 1, RollRes: 15, ReverseSpeed: 12, ReverseAccel: 3.2,
+	}
+}
+
+// ElectricGTParams: about 1950 kg and 500 kW, all-wheel drive, a lower top speed and a
+// well balanced chassis.
+func ElectricGTParams() Params {
+	return Params{
+		Name: "Electric GT", TopSpeed: 74, ShiftSpeeds: nil, Electric: true, AWD: 0.45,
+		RPMLow: 800, RPMHigh: 15000, WearRate: 2.8e-8, YawDamp: 7500, BrakeDecel: 4.0, PlanGrip: 0.45,
+		Mass: 1950, Iz: 3500, A: 1.42, B: 1.43, CgHeight: 0.46,
+		Cf: 150000, Cr: 158000, Mu: 1.35, Power: 500e3,
+		Drag: 0.46, Down: 0.1, FrontShare: 0.4, BrakeBias: 0.6,
+		DragDRS: 1, DownDRS: 1, RollRes: 14, ReverseSpeed: 12, ReverseAccel: 3.2,
 	}
 }
