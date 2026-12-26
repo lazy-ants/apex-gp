@@ -192,7 +192,7 @@ function startRace() {
 function restart() {
   if (!started) return;
   $("results").hidden = true; $("pause").hidden = true;
-  newRaceNow(); fx.smoke.life.fill(0); fx.glow.life.fill(0);
+  newRaceNow(); fx.smoke.life.fill(0); fx.glow.life.fill(0); fx.skids.clear();
   world.setLights(0); window.begin(); running = true; paused = false; acc = 0; last = performance.now();
   $("hud").hidden = false;
 }
@@ -341,6 +341,9 @@ function emitEffects(dt, c) {
     if (dust) amount = Math.max(amount, clamp(c.speed / 60, 0.2, 1) * 0.8);
     smokeAcc[i] += amount * dt * 40;
     while (smokeAcc[i] >= 1) { smokeAcc[i]--; fx.tyreSmoke(wheels[i].x, 0, wheels[i].z, vel.x, vel.z, Math.min(amount, 1), dust); }
+    // Rubber on the road wherever a tyre is working hard on the tarmac.
+    if (amount > 0.22 && c.surface !== 2 && c.speed > 6) fx.skids.add(i, wheels[i].x, wheels[i].z, Math.atan2(vel.x, vel.z), amount);
+    else fx.skids.lift(i);
     if (amount <= 0.001) smokeAcc[i] = 0;
   }
   // Sparks off the kerbs at speed and from the floor in a hard corner.

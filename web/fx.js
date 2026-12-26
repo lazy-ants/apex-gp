@@ -76,8 +76,49 @@ class Cloud {
   }
 }
 
+// Dark marks the tyres leave on the tarmac when they slide or lock. A ring of
+// flat quads laid on the road, the oldest replaced first.
+export class Skids {
+  constructor(scene, max = 2600) {
+    const g = new THREE.PlaneGeometry(0.3, 1.0);
+    g.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: true });
+    this.mesh = new THREE.InstancedMesh(g, mat, max);
+    this.mesh.frustumCulled = false;
+    this.max = max; this.next = 0;
+    this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.up = new THREE.Vector3(0, 1, 0);
+    this.hide = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < max; i++) this.mesh.setMatrixAt(i, this.hide);
+    scene.add(this.mesh);
+    this.last = [null, null, null, null];
+  }
+
+  // One mark under wheel w at x, z, pointing along the direction of travel (angle in the scene).
+  add(w, x, z, angle, strength) {
+    const l = this.last[w];
+    if (l && Math.hypot(x - l.x, z - l.z) < 0.6) return;
+    const len = l ? Math.min(Math.hypot(x - l.x, z - l.z), 1.6) : 0.6;
+    this.last[w] = { x, z };
+    this.q.setFromAxisAngle(this.up, angle);
+    this.m.compose(new THREE.Vector3(x, 0.034, z), this.q, new THREE.Vector3(1, 1, len * 1.15));
+    this.mesh.setMatrixAt(this.next, this.m);
+    this.next = (this.next + 1) % this.max;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // The wheel is not marking any more: the next mark starts a new line.
+  lift(w) { this.last[w] = null; }
+
+  clear() {
+    for (let i = 0; i < this.max; i++) this.mesh.setMatrixAt(i, this.hide);
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.last.fill(null); this.next = 0;
+  }
+}
+
 export class Effects {
   constructor(scene) {
+    this.skids = new Skids(scene);
     this.smoke = new Cloud(1400, false);
     this.glow = new Cloud(700, true);
     scene.add(this.smoke.points, this.glow.points);
