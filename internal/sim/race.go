@@ -73,8 +73,10 @@ type Race struct {
 }
 
 // NewRace puts a car on the grid. The seed sets how long the lights stay on.
-func NewRace(seed uint64, laps int) *Race {
-	t := NewCircuit()
+func NewRace(seed uint64, laps int) *Race { return NewRaceOn(NewCircuit(), seed, laps) }
+
+// NewRaceOn is NewRace on a chosen track.
+func NewRaceOn(t *Track, seed uint64, laps int) *Race {
 	r := &Race{Track: t, Laps: laps, rng: rand.New(rand.NewPCG(seed, 7)), phase: PhaseReady}
 	start := t.Pts[0].Sub(t.Tan[0].Scale(gridDistance))
 	r.Car = NewCar(DefaultParams(), start, math.Atan2(t.Tan[0].Y, t.Tan[0].X))

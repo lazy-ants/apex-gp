@@ -21,19 +21,12 @@ const (
 	wallExtra = kerbWidth + runOff
 )
 
-// NewCircuit builds the built-in circuit: a long straight into a hairpin, a
-// sweeping right hander, a chicane and a fast left hand loop back to the line.
+// NewCircuit builds the original fictional circuit, "Apex Park": a long
+// straight into a hairpin, a sweeping right hander, a chicane and a fast left
+// hand loop back to the line.
 func NewCircuit() *Track {
-	ctrl := []Vec{
-		{250, 0}, {520, 0}, {690, 10}, {790, 70}, {825, 160}, {800, 255},
-		{730, 320}, {640, 335}, {560, 310}, {490, 345}, {420, 400}, {330, 420},
-		{230, 385}, {170, 330}, {100, 375}, {10, 400}, {-70, 370}, {-150, 300},
-		{-115, 215}, {-175, 135}, {-100, 60}, {-10, 20},
-	}
-	for i := range ctrl {
-		ctrl[i] = ctrl[i].Scale(1.45)
-	}
-	return newTrack(ctrl, 7.5, 4)
+	c, _ := CircuitByID("apex")
+	return c.Build()
 }
 
 // newTrack smooths the control points with a closed Catmull-Rom spline and
