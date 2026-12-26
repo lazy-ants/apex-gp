@@ -65,7 +65,7 @@ const sound = new Sound();
 let cur = null, prev = null, running = false, paused = false, started = false;
 let seed = 1;
 const keys = new Set();
-const pad = { left: false, right: false, gas: false, brake: false, drs: false };
+const pad = { left: false, right: false, gas: false, brake: false, hb: false };
 let camMode = 0, camHeading = 0, camPos = new THREE.Vector3(), shake = 0, introT = 0, msgTimer = 0;
 let lapTimes = [], voidLaps = new Set(), lastLapNo = 1, bestEver = 0;
 let acc = 0, last = 0, prevThrottle = 0;
@@ -197,12 +197,16 @@ function restart() {
   $("hud").hidden = false;
 }
 
+// Letters are stored in lower case, so releasing Shift before a letter does not leave it stuck.
+function keyName(k) { return k.length === 1 ? k.toLowerCase() : k; }
+
 // ---- input -----------------------------------------------------------------------
 function readInput() {
-  let steer = 0, thr = 0, brk = 0, drs = false;
+  let steer = 0, thr = 0, brk = 0, hb = false;
   if (keys.has("ArrowLeft") || keys.has("a") || keys.has("A") || pad.left) steer += 1;
   if (keys.has("ArrowRight") || keys.has("d") || keys.has("D") || pad.right) steer -= 1;
   if (keys.has("ArrowUp") || keys.has("w") || keys.has("W") || pad.gas) thr = 1;
+  if (keys.has("Shift") || keys.has("x") || pad.hb) hb = true;
   if (keys.has("ArrowDown") || keys.has("s") || keys.has("S") || keys.has(" ") || pad.brake) brk = 1;
   const gp = (navigator.getGamepads && [...navigator.getGamepads()].find(Boolean)) || null;
   if (gp) {
@@ -212,13 +216,15 @@ function readInput() {
     if (rt > 0.05) thr = Math.max(thr, rt);
     if (lt > 0.05) brk = Math.max(brk, lt);
     if (gp.buttons[0] && gp.buttons[0].pressed) brk = 1;
+    if (gp.buttons[1] && gp.buttons[1].pressed) hb = true;
   }
-  return [clamp(steer, -1, 1), thr, brk, drs];
+  return [clamp(steer, -1, 1), thr, brk, hb];
 }
 addEventListener("keydown", e => {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
-  if (e.repeat) { keys.add(e.key); return; }
-  keys.add(e.key);
+  const kn = keyName(e.key);
+  if (e.repeat) { keys.add(kn); return; }
+  keys.add(kn);
   const k = e.key.toLowerCase();
   if ((e.key === "Enter") && !started && !$("go").disabled) startRace();
   else if (e.key === "Enter" && paused) resume();
@@ -230,7 +236,8 @@ addEventListener("keydown", e => {
   else if (k === "f") toggleFull();
   else if (k === "p" || e.key === "Escape") { paused ? resume() : pause(); }
 });
-addEventListener("keyup", e => keys.delete(e.key));
+addEventListener("keyup", e => keys.delete(keyName(e.key)));
+addEventListener("blur", () => keys.clear());
 function cycleTime() {
   const names = Object.keys(TIMES);
   settings.time = names[(names.indexOf(settings.time) + 1) % names.length];
@@ -244,7 +251,7 @@ function hold(id, key) {
   for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(t, () => set(false));
   el.addEventListener("contextmenu", e => e.preventDefault());
 }
-hold("left", "left"); hold("right", "right"); hold("gas", "gas"); hold("brake", "brake"); 
+hold("left", "left"); hold("right", "right"); hold("gas", "gas"); hold("brake", "brake"); hold("hbBtn", "hb"); 
 $("camBtn").addEventListener("click", () => { camMode = (camMode + 1) % 3; });
 $("pauseBtn").addEventListener("click", () => pause());
 const muteBtn = $("muteBtn");
@@ -371,6 +378,7 @@ function handle(e, c) {
     case "jump": message("JUMP START  +5s", "bad", 2600); break;
     case "cut": message("TRACK LIMITS  LAP TIME DELETED", "bad", 2600); voidLaps.add(lastLapNo); $("laptime").classList.add("bad"); break;
     case "wall": shake = Math.min(1, e.value / 35); if (world) { const p = toScene(c.x, c.y, 0); fx.sparks(p.x, 0.5, p.z, 0, 0, 30, 1.5); }; break;
+    case "drift": message(`DRIFT  +${e.value}`, "good", 1800); break;
     case "best": message(`NEW BEST LAP  ${fmt(e.value)}`, "good", 2600); bestEver = e.value; break;
     case "lap": lapTimes.push(e.value); lastLapNo += 1; $("laptime").classList.remove("bad"); break;
     case "finish": finish(); break;
@@ -424,7 +432,9 @@ function updateHud(v) {
   const c = v.car;
   const kmh = Math.round(c.speed * 3.6);
   $("kmh").textContent = kmh;
-  $("gear").textContent = c.speed < 1 && v.phase !== "racing" ? "N" : c.gear;
+  $("gear").textContent = c.reverse ? "R" : c.speed < 1 && v.phase !== "racing" ? "N" : c.gear;
+  $("drift").classList.toggle("on", v.drift > 0);
+  if (v.drift > 0) { $("driftPts").textContent = v.drift; $("driftMul").textContent = v.driftMul > 1 ? `×${v.driftMul}` : ""; }
   const lit = Math.round(clamp((c.rpm - 4200) / (7600 - 4200), 0, 1) * 15);
   ledEls.forEach((el, i) => el.classList.toggle("on", i < lit));
   const wear = 1 - c.wear;
@@ -473,10 +483,10 @@ function frame(now) {
   if (active) {
     acc += dt;
     let n = 0;
-    const [steer, thr, brk, drs] = readInput();
+    const [steer, thr, brk, hb] = readInput();
     while (acc >= FIXED && n++ < 6) {
       prev = cur;
-      cur = JSON.parse(window.step(FIXED, steer, thr, brk, drs));
+      cur = JSON.parse(window.step(FIXED, steer, thr, brk, hb));
       acc -= FIXED;
       for (const e of cur.events || []) handle(e, cur.car);
     }

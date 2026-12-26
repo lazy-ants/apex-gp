@@ -39,8 +39,8 @@ assert.ok(tv.length > 3000 && tv.wall > tv.halfWidth);
 
 let v = JSON.parse(globalThis.step(0, 0, 0, 0, false));
 assert.equal(v.phase, "ready");
-for (const key of ["car", "lap", "laps", "lapTime", "best", "sectors", "bestSectors", "lights"]) assert.ok(key in v, `the view has "${key}"`);
-for (const key of ["x", "y", "heading", "speed", "vx", "vy", "delta", "gear", "rpm", "throttle", "brake", "drs", "surface", "slipF", "slipR", "accX", "accY", "wear"]) {
+for (const key of ["drift", "driftMul", "driftTotal", "car", "lap", "laps", "lapTime", "best", "sectors", "bestSectors", "lights"]) assert.ok(key in v, `the view has "${key}"`);
+for (const key of ["x", "y", "heading", "speed", "vx", "vy", "delta", "gear", "rpm", "throttle", "brake", "drs", "surface", "slipF", "slipR", "accX", "accY", "wear", "reverse"]) {
   assert.ok(key in v.car, `the car view has "${key}"`);
 }
 
@@ -60,6 +60,12 @@ assert.ok(v.car.speed < 0.5, "held on the grid");
 for (let i = 0; i < 60 * 4; i++) v = JSON.parse(globalThis.step(1 / 60, 0, 1, 0, false));
 assert.ok(v.car.speed > 24, `four seconds of throttle give a real speed, got ${v.car.speed}`);
 assert.ok(v.car.gear >= 2 && v.car.rpm > 3000);
+
+// Stop, then hold the brake: the car must back up (reverse), and the view must say so.
+for (let i = 0; i < 60 * 12 && v.car.speed > 0.2; i++) v = JSON.parse(globalThis.step(1 / 60, 0, 0, 1, false));
+assert.ok(v.car.speed < 0.5, "the brake stops the car");
+for (let i = 0; i < 60 * 3; i++) v = JSON.parse(globalThis.step(1 / 60, 0, 0, 1, false));
+assert.ok(v.car.vx < -2 && v.car.reverse, `holding the brake at a standstill reverses, got vx ${v.car.vx}`);
 
 const run = (seed) => { globalThis.newRace(seed, 1); globalThis.begin(); let s; for (let i = 0; i < 60 * 12; i++) s = globalThis.step(1 / 60, 0.1, i > 500 ? 1 : 0, 0, false); return s; };
 assert.equal(run(7), run(7), "the same seed plays out the same way");
