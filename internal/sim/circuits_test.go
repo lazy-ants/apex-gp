@@ -9,7 +9,7 @@ func TestEveryCircuitIsADrivableClosedLoop(t *testing.T) {
 	for _, c := range Circuits() {
 		t.Run(c.ID, func(t *testing.T) {
 			tr := c.Build()
-			if tr.Length < 3000 || tr.Length > 7000 {
+			if tr.Length < 2500 || tr.Length > 7000 {
 				t.Fatalf("%s: a lap of %.0f m", c.ID, tr.Length)
 			}
 			if tr.Tan[0].X < 0.99 || math.Abs(tr.Kappa[0]) > 0.0015 {
@@ -79,5 +79,31 @@ func TestAutopilotLapsEveryCircuit(t *testing.T) {
 func TestUnknownCircuit(t *testing.T) {
 	if _, err := CircuitByID("nope"); err == nil {
 		t.Fatal("an unknown id must be an error")
+	}
+}
+
+func TestGravelRoadGivesLessGripThanTarmac(t *testing.T) {
+	pine, err := CircuitByID("pine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr := pine.Build(); !tr.Gravel || tr.Grip >= 1 || tr.Grip < 0.6 {
+		t.Fatalf("the pine stage should be gravel with a modest grip loss, got gravel=%v grip=%.2f", tr.Gravel, tr.Grip)
+	}
+	if tr := (Circuit{ID: "x", HalfWidth: 7, scale: 1, ctrl: circuits[0].ctrl}).Build(); tr.Gravel || tr.Grip != 1 {
+		t.Fatalf("a tarmac circuit must keep full grip, got gravel=%v grip=%.2f", tr.Gravel, tr.Grip)
+	}
+	// The same car at the same speed with the same steering: a loose road gives a wider arc.
+	arc := func(grip float64) float64 {
+		car := NewCar(DefaultParams(), Vec{}, 0)
+		car.RoadGrip = grip
+		car.Vx = 60
+		for i := 0; i < 240; i++ {
+			car.Step(1.0/240, Controls{Steer: 0.6, Throttle: 0.3}, OnTrack)
+		}
+		return math.Abs(car.Pos.Y)
+	}
+	if loose, firm := arc(GravelGrip), arc(1); loose >= firm {
+		t.Fatalf("on gravel the car should turn in less: lateral %.2f m vs %.2f m on tarmac", loose, firm)
 	}
 }

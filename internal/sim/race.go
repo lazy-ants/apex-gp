@@ -95,6 +95,7 @@ func NewRaceWith(t *Track, seed uint64, laps int, p Params) *Race {
 	r := &Race{Track: t, Laps: laps, rng: rand.New(rand.NewPCG(seed, 7)), phase: PhaseReady}
 	start := t.Pts[0].Sub(t.Tan[0].Scale(gridDistance))
 	r.Car = NewCar(p, start, math.Atan2(t.Tan[0].Y, t.Tan[0].X))
+	r.Car.RoadGrip = t.Grip
 	pr := t.Project(start, -1)
 	r.hint = pr.Idx
 	r.prevS = pr.S
@@ -427,6 +428,7 @@ type TrackView struct {
 	HalfWidth float64   `json:"halfWidth"`
 	Kerb      float64   `json:"kerb"`
 	Wall      float64   `json:"wall"`
+	Gravel    bool      `json:"gravel"`
 	Length    float64   `json:"length"`
 	Step      float64   `json:"step"`
 }
@@ -434,7 +436,7 @@ type TrackView struct {
 // TrackView describes the circuit for the renderer.
 func (r *Race) TrackView() TrackView {
 	t := r.Track
-	tv := TrackView{HalfWidth: t.HalfWidth, Kerb: kerbWidth, Wall: t.WallDist(), Length: t.Length, Step: t.Step}
+	tv := TrackView{HalfWidth: t.HalfWidth, Kerb: kerbWidth, Wall: t.WallDist(), Length: t.Length, Step: t.Step, Gravel: t.Gravel}
 	for i, p := range t.Pts {
 		tv.Points = append(tv.Points, math.Round(p.X*100)/100, math.Round(p.Y*100)/100)
 		tv.Kappa = append(tv.Kappa, math.Round(t.Kappa[i]*1e5)/1e5)

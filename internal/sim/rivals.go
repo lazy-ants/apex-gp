@@ -48,6 +48,7 @@ func (r *Race) AddRivals(specs []CarSpec) {
 		pos := t.Pts[0].Sub(t.Tan[0].Scale(behind)).Add(t.Tan[0].Left().Scale(side))
 		c := NewCar(s.Params, pos, math.Atan2(t.Tan[0].Y, t.Tan[0].X))
 		c.Wet = r.Car.Wet
+		c.RoadGrip = t.Grip
 		d := NewDriver(0.80 + 0.04*float64(i%3))
 		d.Lane = -side * 0.5
 		pr := t.Project(pos, -1)

@@ -52,10 +52,11 @@ func main() {
 			ID       string `json:"id"`
 			Name     string `json:"name"`
 			Inspired string `json:"inspired"`
+			Gravel   bool   `json:"gravel"`
 		}
 		var list []item
 		for _, c := range sim.Circuits() {
-			list = append(list, item{c.ID, c.Name, c.Inspired})
+			list = append(list, item{c.ID, c.Name, c.Inspired, c.Gravel})
 		}
 		return marshal(list)
 	}))

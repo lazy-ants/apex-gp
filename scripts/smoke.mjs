@@ -26,7 +26,7 @@ const lengths = new Set();
 for (const c of list) {
   globalThis.newRace(1, 1, c.id);
   const t = JSON.parse(globalThis.track());
-  assert.ok(t.length > 3000, `${c.id} has a real length`);
+  assert.ok(t.length > 2500, `${c.id} has a real length`);
   lengths.add(Math.round(t.length));
 }
 assert.equal(lengths.size, list.length, "every circuit is a different track");

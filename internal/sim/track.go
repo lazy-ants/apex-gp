@@ -12,6 +12,8 @@ type Track struct {
 	Length    float64
 	HalfWidth float64 // racing surface, from the centre line to the white line
 	Step      float64
+	Gravel    bool    // a loose surface
+	Grip      float64 // the road's share of tarmac grip: 1 on tarmac
 }
 
 const (

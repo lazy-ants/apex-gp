@@ -105,6 +105,7 @@ type Car struct {
 	Gear      int
 	RPM       float64
 	Wear      float64 // 0 (new) to 1 (finished); grip falls as it grows
+	RoadGrip  float64 // the road's share of tarmac grip (0 means 1); set from the circuit
 	Wet       float64 // 0 (dry) to 1 (soaked): a wet road costs a third of the grip
 	Surf      Surface
 	Lateral   float64 // metres from the centre line
@@ -214,6 +215,9 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 		down *= p.DownDRS
 	}
 	extraDrag := 0.0
+	if surf != OnGrass && c.RoadGrip > 0 {
+		grip *= c.RoadGrip
+	}
 	switch surf {
 	case OnKerb:
 		grip *= 0.96

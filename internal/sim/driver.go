@@ -59,8 +59,12 @@ func (d *Driver) Drive(tr *Track, c *Car) Controls {
 // lowered ahead of it so the car can still stop in time.
 func (d *Driver) speedPlan(tr *Track, p Params, wear, wet float64) []float64 {
 	n := len(tr.Pts)
-	grip := p.Mu * (1 - 0.25*wear) * (1 - WetGripLoss*wet) * d.Skill
-	p.BrakeDecel *= 1 - WetGripLoss*wet // the braking zones start earlier in the wet
+	road := 1.0
+	if tr.Grip > 0 {
+		road = tr.Grip
+	}
+	grip := p.Mu * (1 - 0.25*wear) * (1 - WetGripLoss*wet) * road * d.Skill
+	p.BrakeDecel *= (1 - WetGripLoss*wet) * road // the braking zones start earlier in the wet
 	if p.PlanGrip > 0 {
 		grip *= p.PlanGrip
 	}

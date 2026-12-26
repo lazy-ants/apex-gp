@@ -59,7 +59,8 @@ export class World {
     this.buildKerbs();
     this.buildBarriers();
     this.buildTape();
-    this.buildStands();
+    this.standSpans = [];
+    if (!this.tv.gravel) this.buildStands(); // no grandstands in the forest
     this.buildGantry();
     this.buildTrees();
     this.buildLamps();
@@ -166,8 +167,8 @@ export class World {
   }
 
   buildGround() {
-    const rep = [1800, 1800];
-    const grass = new THREE.MeshStandardMaterial({ map: surface("grass-diff", { colour: true, repeat: rep }), normalMap: surface("grass-nor_gl", { repeat: rep }), roughnessMap: surface("grass-rough", { repeat: rep }), roughness: 1, color: 0x6f7b58 });
+    const rep = [1800, 1800], soil = this.tv.gravel ? "forest-ground" : "grass";
+    const grass = new THREE.MeshStandardMaterial({ map: surface(`${soil}-diff`, { colour: true, repeat: rep }), normalMap: surface(`${soil}-nor_gl`, { repeat: rep }), roughnessMap: surface(`${soil}-rough`, { repeat: rep }), roughness: 1, color: this.tv.gravel ? 0x8a8478 : 0x6f7b58 });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), grass);
     m.rotation.x = -Math.PI / 2; m.position.set(this.bounds.cx, -0.06, -this.bounds.cy); m.receiveShadow = true;
     this.ground = m; this.scene.add(m);
@@ -178,19 +179,22 @@ export class World {
     const n = this.pts.length, hw = this.tv.halfWidth, wall = this.tv.wall, kerb = this.tv.kerb;
     // Photographic asphalt, a tile about two metres across, with the white lines and the
     // rubbered-in racing line laid over it as a transparent decal.
+    const kind = this.tv.gravel ? "gravel-road" : "asphalt", rr = this.tv.gravel ? [5, 5] : [6, 6];
     const asphalt = new THREE.MeshStandardMaterial({
-      map: surface("asphalt-diff", { colour: true, repeat: [6, 6] }), normalMap: surface("asphalt-nor_gl", { repeat: [6, 6] }),
-      roughnessMap: surface("asphalt-rough", { repeat: [6, 6] }), roughness: 1, metalness: 0, color: 0xb0b0b0,
+      map: surface(`${kind}-diff`, { colour: true, repeat: rr }), normalMap: surface(`${kind}-nor_gl`, { repeat: rr }),
+      roughnessMap: surface(`${kind}-rough`, { repeat: rr }), roughness: 1, metalness: 0, color: this.tv.gravel ? 0xc8c2b8 : 0xb0b0b0,
     });
     const road = new THREE.Mesh(this.ribbon(0, n, -hw, hw, 0.02, 1 / 12), asphalt);
     const marks = new THREE.Mesh(this.ribbon(0, n, -hw, hw, 0.028, 1 / 12),
       new THREE.MeshStandardMaterial({ map: this.texMarks, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    marks.receiveShadow = true; this.scene.add(marks);
+    marks.receiveShadow = true; if (!this.tv.gravel) this.scene.add(marks); // no white lines on a gravel stage
     road.receiveShadow = true; this.scene.add(road);
     this.road = road;
     // Mown run-off on both sides, from the kerb to the barrier.
     for (const [a, b] of [[hw + kerb, wall - 0.3], [-(wall - 0.3), -(hw + kerb)]]) {
-      this.runoffMat ??= new THREE.MeshStandardMaterial({ map: this.texMown, roughness: 1 });
+      this.runoffMat ??= this.tv.gravel
+        ? new THREE.MeshStandardMaterial({ map: surface("forest-ground-diff", { colour: true, repeat: [3, 3] }), normalMap: surface("forest-ground-nor_gl", { repeat: [3, 3] }), roughnessMap: surface("forest-ground-rough", { repeat: [3, 3] }), roughness: 1, color: 0x8a8478 })
+        : new THREE.MeshStandardMaterial({ map: this.texMown, roughness: 1 });
       const m = new THREE.Mesh(this.ribbon(0, n, a, b, 0.012, 1 / 40), this.runoffMat);
       m.receiveShadow = true; this.scene.add(m);
     }
@@ -216,7 +220,7 @@ export class World {
       start = -1;
     };
     for (let i = 0; i < n; i++) {
-      const sharp = Math.abs(kappa[i]) > 0.0038;
+      const sharp = !this.tv.gravel && Math.abs(kappa[i]) > 0.0038;
       if (sharp && start < 0) start = Math.max(0, i - 4);
       if (!sharp && start >= 0) flush(Math.min(n, i + 4));
     }
@@ -226,7 +230,10 @@ export class World {
   buildBarriers() {
     const n = this.pts.length, wall = this.tv.wall;
     this.texWall.repeat.set(1, 1);
-    const mat = new THREE.MeshStandardMaterial({ map: this.texWall, roughness: 0.6, side: THREE.DoubleSide }); // seen from behind it is still a wall
+    // On a gravel stage the barrier is an earth bank; elsewhere a concrete wall with advertising boards.
+    const mat = this.tv.gravel
+      ? new THREE.MeshStandardMaterial({ map: surface("forest-ground-diff", { colour: true, repeat: [1, 1] }), roughnessMap: surface("forest-ground-rough"), roughness: 1, color: 0x8a8478, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ map: this.texWall, roughness: 0.6, side: THREE.DoubleSide }); // seen from behind it is still a wall
     const topMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.8 });
     for (const side of [1, -1]) {
       const pos = [], uv = [], idx = [];
@@ -530,7 +537,7 @@ export class World {
     this.sun.color.setHex(t.sun); this.sun.intensity = t.sunI;
     this.hemi.color.setHex(t.hemiSky); this.hemi.groundColor.setHex(t.hemiGround); this.hemi.intensity = t.hemiI;
     this.scene.fog.color.setHex(t.fog); this.scene.fog.near = t.fogNear || 300; this.scene.fog.far = t.fogFar;
-    this.groundMat.color.setHex(name === "night" ? 0x1b2218 : 0x6f7b58);
+    this.groundMat.color.setHex(name === "night" ? 0x1b2218 : this.tv.gravel ? 0x8a8478 : 0x6f7b58);
     this.treeMats.forEach(m => m.color.setHex(name === "night" ? 0x2a4636 : 0xffffff));
     this.lampHeads.material.color.setHex(t.lamps > 0.5 ? 0xffe6b0 : 0x6b6558);
     this.lampLight.intensity = t.lamps > 0.5 ? 900 : 0;
@@ -545,8 +552,8 @@ export class World {
   setWet(on) {
     const m = this.road && this.road.material;
     if (m) { m.roughness = on ? 0.42 : 1; m.color.setHex(on ? 0x6c6f72 : 0xb0b0b0); m.envMapIntensity = on ? 2.2 : 1; }
-    if (this.runoffMat) this.runoffMat.color.setHex(on ? 0x6f7d68 : 0xffffff);
-    if (this.groundMat && this.timeName !== "night") this.groundMat.color.setHex(on ? 0x3f4a36 : 0x6f7b58);
+    if (this.runoffMat) this.runoffMat.color.setHex(on ? 0x6f7d68 : this.tv.gravel ? 0x8a8478 : 0xffffff);
+    if (this.groundMat && this.timeName !== "night") this.groundMat.color.setHex(on ? 0x3f4a36 : this.tv.gravel ? 0x8a8478 : 0x6f7b58);
   }
 
   // The photographic sky: background, reflections, the direction of the sun and the

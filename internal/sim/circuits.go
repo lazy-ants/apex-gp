@@ -11,6 +11,7 @@ type Circuit struct {
 	Name      string
 	Inspired  string // the real place the layout follows
 	HalfWidth float64
+	Gravel    bool // a loose surface: the road has less grip than tarmac
 	ctrl      []Vec
 	scale     float64
 }
@@ -24,7 +25,12 @@ func (c Circuit) Build() *Track {
 	for i, p := range c.ctrl {
 		pts[i] = p.Scale(c.scale)
 	}
-	return newTrack(pts, c.HalfWidth, 4)
+	t := newTrack(pts, c.HalfWidth, 4)
+	t.Grip = 1
+	if c.Gravel {
+		t.Gravel, t.Grip = true, GravelGrip
+	}
+	return t
 }
 
 // CircuitByID finds a track by its id.
@@ -36,6 +42,9 @@ func CircuitByID(id string) (Circuit, error) {
 	}
 	return Circuit{}, fmt.Errorf("unknown circuit %q", id)
 }
+
+// GravelGrip is the share of tarmac grip a gravel road gives.
+const GravelGrip = 0.82
 
 var circuits = []Circuit{
 	{
@@ -100,6 +109,17 @@ var circuits = []Circuit{
 			{730, 320}, {640, 335}, {560, 310}, {490, 345}, {420, 400}, {330, 420},
 			{230, 385}, {170, 330}, {100, 375}, {10, 400}, {-70, 370}, {-150, 300},
 			{-115, 215}, {-175, 135}, {-100, 60}, {-10, 20},
+		},
+	},
+	{
+		// A narrow gravel stage through a pine forest: not copied from anywhere.
+		ID: "pine", Name: "Pine Stage", HalfWidth: 4.2, Gravel: true, scale: 1,
+		ctrl: []Vec{
+			{0, 0}, {160, 0}, {320, -10}, {440, -60}, {500, -150}, {490, -270},
+			{420, -345}, {320, -365}, {255, -440}, {265, -545}, {335, -625},
+			{315, -735}, {210, -800}, {80, -775}, {-5, -705}, {-45, -600},
+			{-130, -540}, {-245, -565}, {-320, -480}, {-310, -355}, {-235, -270},
+			{-140, -240}, {-125, -150}, {-110, -70}, {-70, -10}, {-30, 0},
 		},
 	},
 }
