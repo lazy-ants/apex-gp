@@ -64,8 +64,10 @@ assert.ok(v.car.gear >= 2 && v.car.rpm > 3000);
 // Stop, then hold the brake: the car must back up (reverse), and the view must say so.
 for (let i = 0; i < 60 * 12 && v.car.speed > 0.2; i++) v = JSON.parse(globalThis.step(1 / 60, 0, 0, 1, false));
 assert.ok(v.car.speed < 0.5, "the brake stops the car");
-for (let i = 0; i < 60 * 3; i++) v = JSON.parse(globalThis.step(1 / 60, 0, 0, 1, false));
-assert.ok(v.car.vx < -2 && v.car.reverse, `holding the brake at a standstill reverses, got vx ${v.car.vx}`);
+for (let i = 0; i < 60 * 3; i++) v = JSON.parse(globalThis.step(1 / 60, 0, 0, 1, false));  // the space bar: brake only
+assert.ok(v.car.vx > -0.1 && !v.car.reverse, `the plain brake never reverses, got vx ${v.car.vx}`);
+for (let i = 0; i < 60 * 3; i++) v = JSON.parse(globalThis.step(1 / 60, 0, 0, 1, false, true)); // the back key
+assert.ok(v.car.vx < -2 && v.car.reverse, `holding back at a standstill reverses, got vx ${v.car.vx}`);
 
 const run = (seed) => { globalThis.newRace(seed, 1); globalThis.begin(); let s; for (let i = 0; i < 60 * 12; i++) s = globalThis.step(1 / 60, 0.1, i > 500 ? 1 : 0, 0, false); return s; };
 assert.equal(run(7), run(7), "the same seed plays out the same way");

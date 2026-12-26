@@ -26,7 +26,6 @@ const (
 	driftMinAngle = 0.17 // rad, about ten degrees
 	driftMinTime  = 0.8  // s a slide must last to score
 	driftGrace    = 0.45 // s of straight running that still keeps a combo alive
-	cutMargin     = 1.0  // metres beyond the white line before every wheel is off
 	gridDistance  = 14.0 // the car starts this far before the line
 )
 
@@ -65,7 +64,6 @@ type Race struct {
 	dist                        float64 // distance covered, negative before the line
 	lap                         int     // current lap, from 1
 	lapStart                    float64
-	invalid                     bool
 	events                      []Event
 
 	last, best  float64
@@ -154,14 +152,16 @@ func (r *Race) drive(dt float64, in Controls) {
 	case lat > t.HalfWidth:
 		surface = OnKerb
 	}
-	// Holding the brake at a standstill selects reverse, after a short pause so that
-	// braking to a halt does not slip straight into it.
-	if in.Brake > 0.3 && in.Throttle < 0.1 && r.Car.Vx < 0.5 {
+	// Reverse is only ever asked for explicitly (in.Reverse, the "back" key): the plain brake
+	// never selects it. Holding the request at a standstill engages it after a short pause,
+	// so that braking to a halt does not slip straight into it.
+	asked := in.Reverse
+	if asked && in.Brake > 0.3 && in.Throttle < 0.1 && r.Car.Vx < 0.5 {
 		r.stopped += dt
-	} else if in.Brake < 0.05 || in.Throttle > 0.1 {
+	} else if !asked || in.Brake < 0.05 || in.Throttle > 0.1 {
 		r.stopped = 0
 	}
-	in.Reverse = r.stopped > reverseDelay || (r.Car.Reversing && in.Brake > 0.05 && in.Throttle < 0.1)
+	in.Reverse = asked && (r.stopped > reverseDelay || (r.Car.Reversing && in.Brake > 0.05 && in.Throttle < 0.1))
 	r.Car.Step(dt, in, surface)
 	r.updateDrift(dt)
 	pr := t.Project(r.Car.Pos, r.hint)
@@ -190,10 +190,6 @@ func (r *Race) drive(dt float64, in Controls) {
 	before := r.dist
 	r.dist += d
 
-	if math.Abs(pr.Lateral) > t.HalfWidth+cutMargin && !r.invalid && r.dist > 0 {
-		r.invalid = true
-		r.emit("cut", 0)
-	}
 	r.record(dt)
 	r.checkSectors(before, prev, dt)
 
@@ -284,20 +280,17 @@ func (r *Race) finishLap(at float64) {
 	lapTime := at - r.lapStart
 	r.sectorNow[sectors-1] = at - r.sectorStart
 	r.last = lapTime
-	valid := !r.invalid
 	r.lapTimes = append(r.lapTimes, lapTime)
-	if valid && (r.best == 0 || lapTime < r.best) {
+	if r.best == 0 || lapTime < r.best {
 		r.best = lapTime
 		r.bestTrace = append([]float64(nil), r.lapTrace...)
 		r.bestTrace = append(r.bestTrace, lapTime)
 		r.ghostPoses = append([]Pose(nil), r.lapPoses...)
 		r.emit("best", lapTime)
 	}
-	if valid {
-		for i, s := range r.sectorNow {
-			if r.sectorBest[i] == 0 || s < r.sectorBest[i] {
-				r.sectorBest[i] = s
-			}
+	for i, s := range r.sectorNow {
+		if r.sectorBest[i] == 0 || s < r.sectorBest[i] {
+			r.sectorBest[i] = s
 		}
 	}
 	r.emit("lap", lapTime)
@@ -311,7 +304,6 @@ func (r *Race) finishLap(at float64) {
 	r.sectorStart = at
 	r.sectorIdx = 0
 	r.sectorNow = [sectors]float64{}
-	r.invalid = false
 	r.lapTrace = r.lapTrace[:0]
 	r.lapPoses = r.lapPoses[:0]
 	r.lastDelta = 0 // a new lap starts level with the best one
@@ -371,7 +363,6 @@ type View struct {
 	Sector   int       `json:"sector"`
 	Sectors  []float64 `json:"sectors"`
 	BestSec  []float64 `json:"bestSectors"`
-	Invalid  bool      `json:"invalid"`
 	Penalty  float64   `json:"penalty"`
 	Total    float64   `json:"total"`
 	Progress float64   `json:"progress"`   // 0..1 around the lap
@@ -387,7 +378,7 @@ func (r *Race) View() View {
 	c := r.Car
 	v := View{
 		Phase: r.phase, Lights: r.lights, Lap: r.lap, Laps: r.Laps,
-		Last: r.last, Best: r.best, Invalid: r.invalid, Penalty: r.penalty, Total: r.TotalTime(),
+		Last: r.last, Best: r.best, Penalty: r.penalty, Total: r.TotalTime(),
 		Sector: r.sectorIdx, Sectors: append([]float64(nil), r.sectorNow[:]...), BestSec: append([]float64(nil), r.sectorBest[:]...),
 		Events: r.events, Drift: math.Round(r.driftNow), DriftMul: r.driftMult, DriftSum: math.Round(r.driftTotal),
 		Car: CarView{

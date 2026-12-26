@@ -56,3 +56,21 @@ func TestBrakingStillStopsTheCar(t *testing.T) {
 		}
 	}
 }
+
+// A driver who keeps a foot on the throttle while braking used to hold the speed: the engine
+// pushed against the brakes. The brake pedal now wins.
+func TestBrakeWinsOverTheThrottle(t *testing.T) {
+	for _, spec := range append(Cars(), OtherCars()...) {
+		coast := NewCar(spec.Params, Vec{}, 0)
+		coast.Vx = 50
+		both := NewCar(spec.Params, Vec{}, 0)
+		both.Vx = 50
+		for i := 0; i < 240*3; i++ {
+			coast.Step(1.0/240, Controls{Brake: 1}, OnTrack)
+			both.Step(1.0/240, Controls{Brake: 1, Throttle: 1}, OnTrack)
+		}
+		if both.Vx > coast.Vx*1.1+1 {
+			t.Errorf("%s: braking with the throttle down left %.1f m/s against %.1f m/s with the brake alone", spec.ID, both.Vx, coast.Vx)
+		}
+	}
+}

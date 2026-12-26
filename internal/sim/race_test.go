@@ -127,12 +127,7 @@ func TestADriverCompletesLapsInARealisticTime(t *testing.T) {
 
 func TestEveryLapIsValidForAClearDriver(t *testing.T) {
 	r := startRace(t, 2)
-	events := driveRace(r, NewDriver(0.9), 300)
-	for _, e := range events {
-		if e.Kind == "cut" {
-			t.Fatalf("the driver went beyond the white line")
-		}
-	}
+	driveRace(r, NewDriver(0.9), 300)
 	if r.best == 0 || len(r.ghostPoses) == 0 {
 		t.Fatalf("a valid lap should set the best time and record a ghost")
 	}
@@ -194,10 +189,9 @@ func TestSlowerLapsAreAheadInTheDeltaOnlyWhenFaster(t *testing.T) {
 	}
 }
 
-func TestCuttingACornerInvalidatesTheLap(t *testing.T) {
+func TestLeavingTheTrackDoesNotVoidTheLap(t *testing.T) {
 	r := startRace(t, 2)
 	d := NewDriver(0.9)
-	var cuts int
 	for tm := 0.0; tm < 200 && r.Phase() != PhaseFinished; tm += frame {
 		in := d.Drive(r.Track, r.Car)
 		if r.lap == 1 && r.dist > 600 && r.dist < 750 { // drive straight over the grass
@@ -206,18 +200,15 @@ func TestCuttingACornerInvalidatesTheLap(t *testing.T) {
 		r.Step(frame, in)
 		for _, e := range r.View().Events {
 			if e.Kind == "cut" {
-				cuts++
+				t.Fatalf("running wide is no longer an event")
 			}
 		}
 		if r.lap == 2 {
 			break
 		}
 	}
-	if cuts == 0 {
-		t.Fatalf("leaving the track should be reported")
-	}
-	if r.best != 0 || len(r.ghostPoses) != 0 {
-		t.Fatalf("a lap with a cut must not set the best time or the ghost, best=%.2f", r.best)
+	if r.best == 0 || len(r.ghostPoses) == 0 {
+		t.Fatalf("a lap with an off-track excursion still counts: best=%.2f", r.best)
 	}
 }
 
@@ -255,5 +246,22 @@ func TestTheRaceIsDeterministic(t *testing.T) {
 	}
 	if a.Car.Pos != b.Car.Pos || a.dist != b.dist {
 		t.Fatalf("two identical races differ")
+	}
+}
+
+func TestTheWholeBodyStaysInsideTheBarrier(t *testing.T) {
+	r := startRace(t, 1)
+	worst := 0.0
+	for tm := 0.0; tm < 25; tm += frame {
+		r.Step(frame, Controls{Throttle: 1, Steer: -0.4}) // drive into the right-hand wall at an angle
+		pr := r.Track.Project(r.Car.Pos, -1)
+		fwd := fromAngle(r.Car.Heading)
+		reach := carHalfLength*math.Abs(fwd.Dot(pr.Tan.Left())) + carHalfWidth*math.Abs(fwd.Dot(pr.Tan))
+		if e := math.Abs(pr.Lateral) + reach - r.Track.WallDist(); e > worst {
+			worst = e
+		}
+	}
+	if worst > 0.2 {
+		t.Fatalf("a corner of the car went %.2f m into the barrier", worst)
 	}
 }

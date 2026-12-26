@@ -110,7 +110,7 @@ func main() {
 		if race == nil {
 			return "{}"
 		}
-		in := sim.Controls{Steer: args[1].Float(), Throttle: args[2].Float(), Brake: args[3].Float(), Handbrake: args[4].Bool()}
+		in := sim.Controls{Steer: args[1].Float(), Throttle: args[2].Float(), Brake: args[3].Float(), Handbrake: args[4].Bool(), Reverse: len(args) > 5 && args[5].Bool()}
 		if driver != nil && race.Phase() != sim.PhaseReady {
 			if race.Phase() == sim.PhaseCountdown {
 				in = sim.Controls{} // the driver waits for the lights like everybody else

@@ -236,7 +236,8 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	if c.Vx > p.TopSpeed { // rev limiter and top gear
 		drive = 0
 	}
-	driveF := drive * p.AWD // all-wheel drive sends its share to the front axle
+	drive *= 1 - clamp(brk*2, 0, 1) // the brake pedal wins over the throttle, as a driver's foot would
+	driveF := drive * p.AWD         // all-wheel drive sends its share to the front axle
 	drive -= driveF
 	if c.Assist { // traction control keeps some grip for cornering, but lets the tail step out
 		ar := math.Abs(c.SlipR)
@@ -371,10 +372,22 @@ func moveToward(cur, target, maxStep float64) float64 {
 	return cur - maxStep
 }
 
+// The size of the body that is kept clear of the barrier.
+const (
+	carHalfLength = 2.3
+	carHalfWidth  = 0.95
+)
+
 // hitWall pushes the car back inside the barrier and takes speed off it. It
 // returns the speed it hit with, or zero when there was no contact.
 func (c *Car) hitWall(pr Proj, wall float64) float64 {
-	over := math.Abs(pr.Lateral) - wall
+	fwd := fromAngle(c.Heading)
+	// The body, not just its centre, stops at the wall: the corners of a car that is turned
+	// towards the barrier reach out further than half its width.
+	across := math.Abs(fwd.Dot(pr.Tan.Left()))
+	along := math.Abs(fwd.Dot(pr.Tan))
+	reach := carHalfLength*across + carHalfWidth*along
+	over := math.Abs(pr.Lateral) + reach - wall
 	if over <= 0 {
 		return 0
 	}
@@ -384,7 +397,6 @@ func (c *Car) hitWall(pr Proj, wall float64) float64 {
 	}
 	normal := pr.Tan.Left().Scale(side) // points into the barrier
 	c.Pos = c.Pos.Sub(normal.Scale(over + 0.05))
-	fwd := fromAngle(c.Heading)
 	v := fwd.Scale(c.Vx).Add(fwd.Left().Scale(c.Vy))
 	vn := v.Dot(normal)
 	if vn <= 0 {

@@ -68,8 +68,14 @@ func TestHoldingTheBrakeAtAStandstillReverses(t *testing.T) {
 	if r.Car.Reversing {
 		t.Fatal("a light brake at rest must not engage reverse")
 	}
-	for i := 0; i < 60*3; i++ {
+	for i := 0; i < 60*3; i++ { // the plain brake (the space bar) only brakes: it never backs the car up
 		r.Step(1.0/60, Controls{Brake: 1})
+	}
+	if r.Car.Reversing || r.Car.Vx < -0.1 {
+		t.Fatalf("the brake alone must not reverse, vx %.2f", r.Car.Vx)
+	}
+	for i := 0; i < 60*3; i++ {
+		r.Step(1.0/60, Controls{Brake: 1, Reverse: true})
 	}
 	if r.Car.Vx > -3 || !r.View().Car.Reverse {
 		t.Fatalf("holding the brake at rest should back the car up, vx %.2f", r.Car.Vx)
