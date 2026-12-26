@@ -18,6 +18,7 @@ func Cars() []CarSpec {
 		{"gt", "GT Coupe", "Balanced and forgiving. A good first car.", DefaultParams()},
 		{"hatch", "Hot Hatch", "Light and nimble, but short of power on the straights.", HatchParams()},
 		{"muscle", "Muscle", "Huge power, heavy, and a tail that likes to step out.", MuscleParams()},
+		{"rear", "Rear-engine Sport", "A classic rear-engined coupe: huge traction, a light nose, and a tail that swings if you lift mid-corner.", RearEngineParams()},
 		{"super", "Supercar", "Fast and glued to the road, with grip to match the speed.", SuperParams()},
 	}
 }
@@ -65,5 +66,19 @@ func SuperParams() Params {
 		Cf: 125000, Cr: 160000, Mu: 1.5, Power: 560e3,
 		Drag: 0.46, Down: 0.5, FrontShare: 0.42, BrakeBias: 0.6,
 		DragDRS: 1, DownDRS: 1, RollRes: 12, ReverseSpeed: 12, ReverseAccel: 3.4,
+	}
+}
+
+// RearEngineParams: about 1450 kg with the engine behind the rear axle, so most of the weight
+// sits on the driven wheels. It pulls out of corners hard and turns in eagerly, and the light
+// front end is what makes it understeer on the brakes and swing its tail when the throttle is lifted.
+func RearEngineParams() Params {
+	return Params{
+		Name: "Rear-engine sport", TopSpeed: 88, ShiftSpeeds: []float64{17, 29, 42, 55, 69, 79}, // seven gears
+		RPMLow: 3200, RPMHigh: 7800, WearRate: 2.8e-8, YawDamp: 6200, BrakeDecel: 6.4, PlanGrip: 0.66,
+		Mass: 1450, Iz: 2300, A: 1.5, B: 1.2, CgHeight: 0.46,
+		Cf: 95000, Cr: 160000, Mu: 1.35, Power: 385e3,
+		Drag: 0.46, Down: 0.14, FrontShare: 0.38, BrakeBias: 0.66,
+		DragDRS: 1, DownDRS: 1, RollRes: 12, ReverseSpeed: 12, ReverseAccel: 3.3,
 	}
 }

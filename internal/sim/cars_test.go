@@ -30,6 +30,7 @@ func TestEveryCarAccelerationAndTopSpeedAreBelievable(t *testing.T) {
 		"gt":     {3.0, 4.8, 285, 325},
 		"hatch":  {4.8, 8.5, 205, 240},
 		"muscle": {3.0, 4.8, 255, 305},
+		"rear":   {2.8, 4.6, 270, 320},
 		"super":  {2.2, 3.4, 320, 365},
 	}
 	for _, spec := range Cars() {
