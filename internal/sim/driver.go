@@ -8,6 +8,7 @@ import "math"
 // opponent.
 type Driver struct {
 	Skill float64 // 0..1, the share of the grip it dares to use
+	Lane  float64 // metres to the left of the line it follows, so that a field does not drive in single file
 	hint  int
 
 	plan     []float64 // target speed at every point of the circuit
@@ -29,7 +30,7 @@ func (d *Driver) Drive(tr *Track, c *Car) Controls {
 	look := 9 + 0.32*v
 	tgt, tan, kappa := tr.At(pr.S + look)
 	_, _, kFar := tr.At(pr.S + 2.5*look)
-	offset := clamp((kappa+kFar)*1400, -4.5, 4.5)
+	offset := clamp((kappa+kFar)*1400, -4.5, 4.5) + d.Lane*clamp(1-math.Abs(kappa+kFar)*600, 0, 1) // the lane is dropped in the bends
 	tgt = tgt.Add(tan.Left().Scale(offset))
 	fwd := fromAngle(c.Heading)
 	to := tgt.Sub(c.Pos)
