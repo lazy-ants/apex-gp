@@ -90,7 +90,11 @@ export class Post {
   // w, h are the size of the drawing buffer in device pixels.
   setSize(w, h) {
     if (!this.enabled) return;
+    if (this.targets && this.size && this.size[0] === w && this.size[1] === h && this.useFx) return; // nothing changed
     if (this.targets) { this.targets.scene.dispose(); this.targets.bright.dispose(); this.targets.a.forEach(t => t.dispose()); this.targets.b.forEach(t => t.dispose()); }
+    this.targets = null;
+    this.size = [w, h];
+    if (!this.useFx) return; // the low quality levels draw straight to the screen: no buffers to pay for
     const sizes = [1, 2, 3, 4].map(i => [Math.max(2, w >> i), Math.max(2, h >> i)]);
     this.targets = {
       scene: this.target(w, h, 4),

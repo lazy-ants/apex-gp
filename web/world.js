@@ -534,6 +534,7 @@ export class World {
   // Frees the GPU memory of this circuit before another one replaces it.
   dispose() {
     this.disposed = true;
+    if (this.sun.shadow.map) this.sun.shadow.map.dispose();
     const seen = new Set();
     this.scene.traverse(o => {
       if (o.geometry) o.geometry.dispose();

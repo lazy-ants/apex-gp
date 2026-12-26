@@ -60,7 +60,7 @@ The rules live in Go (`internal/sim`) and run in the browser as WebAssembly. The
 - A stability assist for the human driver: the brakes ease off while the wheel is turned, so braking in a corner still turns the car, and the front wheels steer into a big slide by themselves. The built-in driver does not use it.
 - Drifting: the handbrake takes most of the rear grip. A slide over about ten degrees at more than 36 km/h scores points, the multiplier grows every two seconds, and a straight spell or a wall ends it (a wall banks nothing).
 - Tyre wear: grip falls by up to a quarter over a long race.
-- A closed Catmull-Rom circuit of about 3.7 km with kerbs, run-off and barriers. The track is projected onto the car's position every step to give lateral offset, sector and lap.
+- Four closed Catmull-Rom circuits, from 3.7 to 6.6 km, with kerbs, run-off and barriers. The track is projected onto the car's position every step to give lateral offset, sector and lap.
 - Races are deterministic for a given seed and step size, which is what the tests rely on.
 - A built-in driver (pure pursuit plus a braking-limited speed plan) laps in about a minute. It paces the tests and powers a demo mode: open the page with `#autopilot` after the address.
 

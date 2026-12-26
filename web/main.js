@@ -201,9 +201,23 @@ function showCarNote() {
   $("carNote").textContent = c ? `${c.blurb} ${c.gears} gears.` : "";
 }
 // A new car means new physics and a new body: restart the race with it and swap the model.
+// Frees the GPU buffers of a car model that is being replaced.
+function disposeModel(root) {
+  const seen = new Set();
+  root.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) {
+      if (seen.has(m)) continue;
+      seen.add(m);
+      for (const k in m) if (m[k] && m[k].isTexture && !m[k].userData.shared) m[k].dispose();
+      m.dispose();
+    }
+  });
+}
 function swapCar() {
   newRaceNow();
   world.scene.remove(car.root, ghost.root);
+  disposeModel(car.root); disposeModel(ghost.root);
   car = new CarModel(settings.livery, settings.car);
   ghost = makeGhost();
   addHeadlights();
@@ -226,6 +240,8 @@ function startRace() {
 }
 function restart() {
   if (!started) return;
+  clearTimeout(finishTimer); // a results panel still on its way must not cover the new race
+  $("laptime").classList.remove("bad"); $("msg").classList.remove("show"); shake = 0; prevThrottle = 0;
   $("results").hidden = true; $("pause").hidden = true;
   newRaceNow(); fx.smoke.life.fill(0); fx.glow.life.fill(0); fx.skids.clear();
   world.setLights(0); window.begin(); running = true; paused = false; acc = 0; last = performance.now();
@@ -256,6 +272,7 @@ function readInput() {
   return [clamp(steer, -1, 1), thr, brk, hb];
 }
 addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts such as Cmd+F or Cmd+L are not game keys
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
   const kn = keyName(e.key);
   if (e.repeat) { keys.add(kn); return; }
@@ -265,6 +282,7 @@ addEventListener("keydown", e => {
   else if (e.key === "Enter" && paused) resume();
   else if (k === "r") restart();
   else if (k === "c") camMode = (camMode + 1) % 3;
+  else if (!world || !car) return;
   else if (k === "t") cycleTime();
   else if (k === "l") { settings.livery = (settings.livery + 1) % LIVERIES.length; car.setLivery(settings.livery); store.set("apex-gp-livery", settings.livery); }
   else if (k === "m") setMuted(!sound.muted);
@@ -296,7 +314,7 @@ muteBtn.textContent = sound.muted ? "🔇" : "🔊";
 
 // ---- pause, full screen and landscape ----------------------------------------------
 function pause() { if (!running || paused) return; paused = true; for (const k in pad) pad[k] = false; keys.clear(); $("pause").hidden = false; }
-function resume() { paused = false; $("pause").hidden = true; last = performance.now(); }
+function resume() { paused = false; $("pause").hidden = true; last = performance.now(); sound.start(); }
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 addEventListener("blur", pause);
 addEventListener("pagehide", pause);
@@ -430,7 +448,7 @@ function topLapsHtml() {
   const laps = lapsOf(storage, settings.track, settings.car);
   if (!laps.length) return "";
   const rows = laps.map((l, i) => `<tr><td>${i + 1}</td><td class="${i === 0 ? "bestlap" : ""}">${fmt(l.t)}</td></tr>`).join("");
-  return `<table class="top"><tr><th colspan="2">Your fastest laps here</th></tr>${rows}</table>`;
+  return `<table class="toplist"><tr><th colspan="2">Your fastest laps here</th></tr>${rows}</table>`;
 }
 // The record under the menu, and the list of every record set so far.
 function showRecords() {
@@ -438,12 +456,14 @@ function showRecords() {
   $("recordNote").textContent = rec ? `Your record: ${fmt(rec.time)}. Its ghost races with you.` : "No record yet: set a lap and its ghost will race with you next time.";
   const rows = summary(storage, circuitList, carList);
   $("recordList").innerHTML = rows.length
-    ? `<table class="top">${rows.map(r => `<tr><td>${r.track}</td><td>${r.car}</td><td>${fmt(r.time)}</td></tr>`).join("")}</table>`
+    ? `<table class="toplist">${rows.map(r => `<tr><td>${r.track}</td><td>${r.car}</td><td>${fmt(r.time)}</td></tr>`).join("")}</table>`
     : "Nothing yet.";
 }
+let finishTimer = 0;
 function finish() {
   running = false;
-  setTimeout(() => {
+  clearTimeout(finishTimer);
+  finishTimer = setTimeout(() => {
     const total = cur.total;
     let rows = "";
     lapTimes.forEach((t, i) => {

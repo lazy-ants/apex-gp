@@ -43,6 +43,7 @@ export function loadSky(name, renderer) {
       entry.result = { background: tex, env, ...info };
       return entry.result;
     });
+    entry.promise.catch(() => skyCache.delete(name)); // a failed download can be tried again
     skyCache.set(name, entry);
   }
   return skyCache.get(name).promise;
