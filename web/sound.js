@@ -1,5 +1,33 @@
 // Sound, all synthesised: the engine from a few oscillators whose pitch follows
 // the revs, tyre squeal and wind from filtered noise, and short effects.
+export const ENGINE_LAYERS = [2200, 4200, 6800]; // revs each loop is recorded at
+
+// One loop of an engine at the given revs: eight exhaust pulses over two crankshaft
+// turns with small differences in strength and timing, each a burst of damped rings
+// (the pipe and the silencer) plus a puff of low-passed noise.
+export function engineLoop(ctx, rpm) {
+  const sr = ctx.sampleRate, len = Math.round(sr * 120 / rpm);
+  const buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  let seed = rpm; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const rings = [[95, 1.0, 0.012], [185, 0.7, 0.009], [350, 0.38, 0.006], [700, 0.18, 0.004], [1300, 0.07, 0.003]];
+  const order = [1.0, 0.82, 0.94, 0.78, 1.0, 0.86, 0.92, 0.8];
+  for (let i = 0; i < 8; i++) {
+    const at = (i / 8) * len + (rnd() - 0.5) * len * 0.006, amp = order[i] * (0.9 + rnd() * 0.2);
+    const n = Math.min(Math.floor(sr * 0.05), len);
+    let lp = 0;
+    for (let k = 0; k < n; k++) {
+      const t = k / sr; let v = 0;
+      for (const [f, a, tau] of rings) v += a * Math.exp(-t / tau) * Math.sin(2 * Math.PI * f * t);
+      lp += ((rnd() * 2 - 1) - lp) * 0.18;                       // darker noise
+      v += lp * 0.5 * Math.exp(-t / 0.004);
+      d[(Math.floor(at) + k) % len] += v * amp;
+    }
+  }
+  let peak = 0; for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i]));
+  for (let i = 0; i < len; i++) d[i] = d[i] / peak * 0.9;
+  return buf;
+}
+
 export class Sound {
   constructor() { this.ctx = null; this.muted = localStorage.getItem("apex-gp-muted") === "1"; this.prevThrottle = 0; }
 
@@ -12,23 +40,19 @@ export class Sound {
     const comp = ctx.createDynamicsCompressor();
     this.master.connect(comp); comp.connect(ctx.destination);
 
-    // Engine.
+    // Engine: three looped recordings synthesised once, one for low, mid and high revs.
+    // Each one is a V8 firing order (eight uneven exhaust pulses per two turns) played
+    // faster or slower with the revs, and the three are crossfaded. Pitch, the ring of
+    // the exhaust and the burble all move together, which a stack of oscillators cannot do.
     this.engine = ctx.createGain(); this.engine.gain.value = 0;
-    this.eFilter = ctx.createBiquadFilter(); this.eFilter.type = "lowpass"; this.eFilter.Q.value = 3;
-    const shaper = ctx.createWaveShaper();
-    const curve = new Float32Array(256);
-    for (let i = 0; i < 256; i++) { const x = (i / 128) - 1; curve[i] = Math.tanh(x * 2.2); }
-    shaper.curve = curve;
-    this.osc = [["sawtooth", 1, 0.5], ["sawtooth", 2.003, 0.28], ["square", 0.5, 0.35], ["sawtooth", 3.01, 0.12]].map(([type, mult, gain]) => {
-      const o = ctx.createOscillator(); o.type = type; o.start();
-      const g = ctx.createGain(); g.gain.value = gain;
-      o.connect(g); g.connect(this.eFilter);
-      return { o, mult };
+    this.eFilter = ctx.createBiquadFilter(); this.eFilter.type = "lowpass"; this.eFilter.Q.value = 0.7;
+    this.eFilter.connect(this.engine); this.engine.connect(this.master);
+    this.layers = ENGINE_LAYERS.map(base => {
+      const src = ctx.createBufferSource(); src.buffer = engineLoop(ctx, base); src.loop = true; src.start();
+      const g = ctx.createGain(); g.gain.value = 0;
+      src.connect(g); g.connect(this.eFilter);
+      return { src, g, base };
     });
-    this.eFilter.connect(shaper); shaper.connect(this.engine); this.engine.connect(this.master);
-    this.whine = ctx.createOscillator(); this.whine.type = "sine"; this.whine.start();
-    this.whineGain = ctx.createGain(); this.whineGain.gain.value = 0;
-    this.whine.connect(this.whineGain); this.whineGain.connect(this.master);
 
     // Noise for tyres, wind and the road.
     const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -59,14 +83,18 @@ export class Sound {
   update(c, active) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, k = 0.04;
-    if (!active) { this.engine.gain.setTargetAtTime(0.0, t, 0.1); this.squeal.gain.setTargetAtTime(0, t, 0.05); this.wind.gain.setTargetAtTime(0, t, 0.1); this.rough.gain.setTargetAtTime(0, t, 0.1); this.rumbleGain.gain.setTargetAtTime(0, t, 0.1); this.whineGain.gain.setTargetAtTime(0, t, 0.1); return; }
-    const f = c.rpm / 60 * 4;
-    for (const { o, mult } of this.osc) o.frequency.setTargetAtTime(f * mult, t, k);
-    const load = 0.35 + 0.65 * c.throttle;
-    this.eFilter.frequency.setTargetAtTime(500 + c.rpm * 0.35 + load * 1800, t, k);
-    this.engine.gain.setTargetAtTime(0.1 + 0.16 * load, t, k);
-    this.whine.frequency.setTargetAtTime(1500 + c.speed * 22, t, 0.1);
-    this.whineGain.gain.setTargetAtTime(Math.min(c.speed / 90, 1) * 0.012 * (0.4 + c.throttle), t, 0.1);
+    if (!active) { this.engine.gain.setTargetAtTime(0.0, t, 0.1); this.squeal.gain.setTargetAtTime(0, t, 0.05); this.wind.gain.setTargetAtTime(0, t, 0.1); this.rough.gain.setTargetAtTime(0, t, 0.1); this.rumbleGain.gain.setTargetAtTime(0, t, 0.1); return; }
+    const load = 0.3 + 0.7 * c.throttle;
+    const rpm = Math.max(c.rpm, 1000);
+    for (const l of this.layers) {
+      l.src.playbackRate.setTargetAtTime(rpm / l.base, t, k);
+      // Each loop is loudest at its own revs and fades out one step either side.
+      const i = ENGINE_LAYERS.indexOf(l.base), lo = ENGINE_LAYERS[i - 1] ?? l.base * 0.4, hi = ENGINE_LAYERS[i + 1] ?? l.base * 1.8;
+      const w = rpm < l.base ? (rpm - lo) / (l.base - lo) : (hi - rpm) / (hi - l.base);
+      l.g.gain.setTargetAtTime(i === 0 && rpm < l.base ? 1 : Math.max(0, Math.min(1, w)), t, k);
+    }
+    this.eFilter.frequency.setTargetAtTime(900 + load * 4200 + rpm * 0.25, t, k);
+    this.engine.gain.setTargetAtTime(0.16 + 0.26 * load, t, k);
     const slip = Math.max(Math.abs(c.slipF), Math.abs(c.slipR));
     const sq = Math.max(0, Math.min(1, (slip - 0.07) * 5)) * Math.min(c.speed / 25, 1) + c.lock * 0.8 + c.spin * 0.5;
     this.squeal.gain.setTargetAtTime(Math.min(sq, 1) * 0.16, t, 0.03);
@@ -77,7 +105,7 @@ export class Sound {
     this.rumbleGain.gain.setTargetAtTime(c.surface === 1 ? Math.min(c.speed / 50, 1) * 0.07 : 0, t, 0.03);
     this.rumble.frequency.setTargetAtTime(18 + c.speed * 0.9, t, 0.05);
     // A pop from the exhaust when the driver lifts at high revs.
-    if (this.prevThrottle > 0.6 && c.throttle < 0.2 && c.rpm > 5500 && c.speed > 35) this.pop();
+    if (this.prevThrottle > 0.6 && c.throttle < 0.2 && c.rpm > 4500 && c.speed > 30) this.pop();
     this.prevThrottle = c.throttle;
   }
 
@@ -99,7 +127,7 @@ export class Sound {
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
   }
 
-  pop() { this.burst(0.09, 700 + Math.random() * 500, 0.35, 0.8); }
+  pop() { this.burst(0.07, 300 + Math.random() * 300, 0.25, 0.8); }
 
   event(e) {
     switch (e.kind) {

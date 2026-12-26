@@ -23,5 +23,7 @@ jobs:
         run: node scripts/check-vendor.mjs
       - name: Drive a short race of the built game in Node
         run: node scripts/smoke.mjs
+      - name: The synthesised engine loops are sound
+        run: node scripts/sound-test.mjs
       - name: The page scripts parse
         run: for f in dist/*.js; do node --input-type=module --check < "$f"; done
