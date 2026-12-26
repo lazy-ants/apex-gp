@@ -69,13 +69,13 @@ The rules live in Go (`internal/sim`) and run in the browser as WebAssembly. The
 | Part | What it does |
 | --- | --- |
 | `internal/sim` | Track, car, driver, race rules. Plain Go, no browser. |
-| `cmd/wasm` | Exports `newRace`, `track`, `begin`, `step` and friends to JavaScript. |
-| `web/` | Three.js scene (`world.js`, `car.js`, `fx.js`), Web Audio synth (`sound.js`), HUD and input (`main.js`). |
+| `cmd/wasm` | Exports `newRace`, `cars`, `circuits`, `track`, `begin`, `step`, `bestLap`, `loadBestLap` and friends to JavaScript. |
+| `web/` | Three.js scene (`world.js`, `car.js`, `fx.js`), Web Audio synth (`sound.js`), saved records (`records.js`), HUD and input (`main.js`). |
 | `web/vendor` | A tree-shaken build of Three.js, see `web/vendor/README.md`. |
 
 The picture is drawn through a post-processing chain: the scene is rendered to a floating point buffer, the bright parts are blurred into a four-level bloom, and a last pass adds speed blur towards the edges, a little lens colour fringing, film tone mapping, a vignette and grain. Asphalt and grass carry normal and roughness maps, the rubbered racing line is smoother and shinier than the rest, and the sun, shadows and sky change with the light you pick. If the browser cannot render to floating point targets the game falls back to plain rendering.
 
-Everything is procedural: textures are drawn on canvas, the car and the grandstands are built from code, and the engine note is synthesised. There are no image or audio assets to download.
+The cars, grandstands, trees and billboards are built from code and the engine note is synthesised. The skies and the road and grass surfaces are CC0 photographs (see Credits), a few hundred kilobytes in all; there is no audio to download.
 
 ## Run it locally
 
@@ -90,7 +90,7 @@ make smoke    # checks the trimmed three.js bundle, then loads the built wasm in
 
 ## Tests
 
-The Go tests check the physics against things a driver would notice: 0 to 100 km/h in three to five seconds, a top speed between 285 and 325 km/h, braking distances, cornering grip, that the open-wheel test car still opens and closes its DRS at the right moments, that the barrier stops the car, that lap and sector times add up, that a cut voids the lap, and that races are repeatable. Every circuit is checked to be a closed loop with drivable corners and no stretch of road that comes within barrier distance of another, and the built-in driver must finish a valid lap on each. CI also builds the WebAssembly module, checks that the trimmed three.js has every class the page uses, and runs a Node smoke test against the built game.
+The Go tests check the physics against things a driver would notice: 0 to 100 km/h and top speed for each of the four cars, braking distances, cornering grip, that the brakes ease off at the end of a stop, reverse gear, the stability assist, drifts and drift scoring, escaping from the grass, that the open-wheel test car still opens and closes its DRS at the right moments, saved records (and that damaged ones are refused), a fuzz test of random inputs in every car on every circuit, that the barrier stops the car, that lap and sector times add up, that a cut voids the lap, and that races are repeatable. Every circuit is checked to be a closed loop with drivable corners and no stretch of road that comes within barrier distance of another, and the built-in driver must finish a valid lap on each. CI also builds the WebAssembly module, checks that the trimmed three.js has every class the page uses, and runs Node tests of the built game, of the synthesised engine loops and of the records.
 
 ## Credits
 
