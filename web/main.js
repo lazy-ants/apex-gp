@@ -79,7 +79,7 @@ const keys = new Set();
 const pad = { left: false, right: false, gas: false, brake: false, hb: false };
 let camMode = 0, camHeading = 0, camPos = new THREE.Vector3(), shake = 0, introT = 0, msgTimer = 0;
 let lapTimes = [], voidLaps = new Set(), lastLapNo = 1, bestEver = 0;
-let acc = 0, last = 0, prevThrottle = 0;
+let acc = 0, last = 0, prevThrottle = 0, fullThrottleAt = -9;
 const smokeAcc = [0, 0, 0, 0];
 
 // ---- loading the game ---------------------------------------------------------
@@ -427,9 +427,10 @@ function emitEffects(dt, c) {
     fx.sparks(w.x, 0.04, w.z, vel.x, vel.z, 2, 0.7);
   }
   // A flame from the exhaust when the driver lifts.
-  const lift = prevThrottle > 0.6 && c.throttle < 0.25 && c.rpm > 5500 && c.speed > 35;
+  const lift = performance.now() - fullThrottleAt < 300 && c.throttle < 0.25 && c.rpm > 5500 && c.speed > 35;
   if (lift) { car.flame.visible = true; car.flameT = 0.09; }
   if (car.flameT > 0) { car.flameT -= dt; fx.flame(pos.x - f.x * 2.75, 0.4, pos.z - f.z * 2.75, vel.x, vel.z); if (car.flameT <= 0) car.flame.visible = false; }
+  if (c.throttle > 0.6) fullThrottleAt = performance.now();
   prevThrottle = c.throttle;
   // Tail lights and brake discs glow harder in the dusk.
 }

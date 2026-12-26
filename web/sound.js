@@ -23,6 +23,14 @@ const CROSS_PLANE = [0, 1, 0, 0, 1, 0, 1, 1].map((bank, i) => [i / 8, bank]);
 //   intake              induction roar [Hz, Q, level]
 //   crackle, pop        how much it pops on the overrun, and the pitch of a pop
 //   lope                idle wobble in rpm; limHz: how fast the limiter cuts; turbo: whistle level
+// and, only where a car has them:
+//   tick                valve gear: [pitch of the ticks, level], two for every firing
+//   howl                resonance of the intake that follows the revs: [multiple of the firing frequency, Q, level]
+//   gears               whine of the final drive: [Hz per m/s, level]
+//   shift               upshift: [level during the cut, its length s, how hard the drive comes back]
+//   blip                how far the revs overshoot on a downshift (share of the revs)
+//   limit               how deep the limiter cuts, and how far the revs fall back with it (share of the revs)
+//   road, wind          tyre roar and wind noise (without them: no roar, and the usual wind)
 export const PROFILES = {
   // A cross-plane V8 with a sports exhaust: smooth, a mild burble.
   gt: {
@@ -48,13 +56,16 @@ export const PROFILES = {
     puff: 0.55, rough: 0.13, jitter: 0.007, bright: 4200, body: [130, 6, 1.1], intake: [450, 0.8, 2.2],
     crackle: 0.8, pop: 220, lope: 45, limHz: 10, turbo: 0, gain: 0.56,
   },
-  // A flat six: three pulses per turn, the banks a little unequal, which gives the metallic rasp.
+  // A flat six behind the rear axle: three pulses per turn, the banks a little unequal, which gives
+  // the metallic rasp. Valve gear and induction are close to the ears, and the intake howls at the top.
   rear: {
-    cyl: 6, fire: even(6, 2), bank: [1, 0.78], detune: 1.06, idle: 950, redline: 7800,
-    pulse: [0.4, 0.45, 0.25, 0.12], ring: 1.6, edge: 7, lump: 0.9, lag: 0.05,
-    rings: [[105, 0.8, 0.011], [205, 0.9, 0.008], [410, 0.55, 0.006], [820, 0.35, 0.004], [1550, 0.16, 0.0025], [2700, 0.05, 0.0016]],
-    puff: 0.4, rough: 0.07, jitter: 0.003, bright: 6000, body: [420, 5, 1.6], intake: [1100, 1.4, 2.4],
-    crackle: 0.55, pop: 380, lope: 20, limHz: 14, turbo: 0, gain: 0.5,
+    cyl: 6, fire: even(6, 2), bank: [1, 0.74], detune: 1.07, idle: 950, redline: 7800,
+    pulse: [0.5, 0.5, 0.32, 0.16], ring: 1.6, edge: 8, lump: 1.0, lag: 0.06,
+    rings: [[105, 0.7, 0.011], [215, 0.9, 0.008], [430, 0.7, 0.006], [860, 0.45, 0.004], [1650, 0.24, 0.0025], [2900, 0.09, 0.0016]],
+    puff: 0.45, rough: 0.07, jitter: 0.003, bright: 6800, body: [480, 5, 1.5], intake: [1250, 1.3, 3.2],
+    crackle: 0.6, pop: 420, lope: 20, limHz: 11, turbo: 0, gain: 0.46,
+    tick: [3100, 0.5], howl: [2, 2.5, 0.75], gears: [15.5, 0.038], shift: [0.18, 0.045, 1.25], blip: 0.07, limit: [0.6, 0.03],
+    road: 0.35, wind: 1,
   },
   // A flat-plane V8: each bank fires evenly, so it is clean, bright and screams at the top.
   super: {
@@ -65,12 +76,26 @@ export const PROFILES = {
     crackle: 1, pop: 520, lope: 15, limHz: 17, turbo: 0, gain: 0.5,
   },
 };
-// The electric cars have no engine to loop: they get a motor hum and an inverter whine that
-// rise with the speed (see Sound.update). The rest of the profile is only there so that the
-// shared code has numbers to read.
+// The electric cars have no engine to loop: `motor` describes the voice that motorTargets()
+// mixes from a few oscillators. The rest of the profile is only there so that the shared code
+// has numbers to read.
+//   top                 repeats TopSpeed from internal/sim (m/s, the test compares them)
+//   whine, beat         pitch of the inverter tone standing still and at top speed, Hz, and how
+//                       far apart its two halves are tuned, Hz
+//   second, third       strength of its harmonics
+//   hum                 the rotor: [Hz standing still, Hz per m/s, level]
+//   growl               the sawtooth two octaves below the whine that swells with the throttle
+//   crawl               warble for people on foot at walking pace: [Hz, Hz per m/s, level]
+//   thump, scrub        the launch: a swell of the hum, and the tyres working under hard acceleration
 export const ELECTRIC = {
-  ev: { ...PROFILES.gt, electric: true, motor: { hum: 55, humPerMs: 3.1, whine: 700, whinePerMs: 52, level: 1 } },
-  evgt: { ...PROFILES.gt, electric: true, motor: { hum: 70, humPerMs: 3.6, whine: 900, whinePerMs: 60, level: 0.9 } },
+  // Heavy: a deep note, a lot of tyre, and a launch that is felt.
+  ev: { ...PROFILES.gt, electric: true, road: 1.3, wind: 1.35, motor: {
+    top: 88, whine: [360, 3500], beat: 2.5, second: 0.3, third: 0.1, hum: [44, 1.5, 0.1], growl: 0.1,
+    crawl: [196, 9, 0.05], thump: 0.32, scrub: 0.45, level: 1 } },
+  // Sporty: higher, with more harmonics, a faster beat and less road.
+  evgt: { ...PROFILES.gt, electric: true, road: 1, wind: 1.3, motor: {
+    top: 74, whine: [470, 4300], beat: 4, second: 0.45, third: 0.22, hum: [62, 2.1, 0.06], growl: 0.075,
+    crawl: [294, 14, 0.045], thump: 0.12, scrub: 0.3, level: 1.1 } },
 };
 export const profileFor = id => ELECTRIC[id] || PROFILES[id] || PROFILES.gt;
 
@@ -141,6 +166,14 @@ export function engineLoop(ctx, rpm, profile = PROFILES.gt, load = 1) {
       }
     });
   }
+  // Valve gear: a quiet metallic tick at every firing and halfway between, in step with the level of the loop.
+  if (p.tick) {
+    const [f, a] = p.tick, w = 2 * Math.PI * f / sr, ticks = 2 * p.cyl * cycles, level = Math.sqrt(d.reduce((sum, v) => sum + v * v, 0) / len);
+    for (let i = 0; i < ticks; i++) {
+      const at = Math.round((i + 0.3) * len / ticks), amp = level * a * (0.4 + 0.6 * load) * (0.6 + 0.4 * rnd());
+      for (let k = 0; k < sr * 0.004; k++) d[(at + k) % len] += amp * Math.sin(w * k) * Math.exp(-k / (sr * 0.0008));
+    }
+  }
   // No offset, the same loudness for every loop, and never near full scale.
   let mean = 0; for (let i = 0; i < len; i++) mean += d[i]; mean /= len;
   let sq = 0, peak = 0;
@@ -171,7 +204,39 @@ export function engineTargets(p, rpm, throttle) {
     drive: 0.9 + 0.7 * load,
     gain: p.gain * (0.45 + 0.55 * load) * (0.72 + 0.28 * frac),
     intake: p.intake[2] * load ** 1.5 * (0.2 + 0.8 * frac),
+    howl: p.howl ? p.howl[2] * load ** 1.5 * frac ** 2 : 0,
+    howlFreq: p.howl ? p.howl[0] * rpm / 60 * p.cyl / 2 : 800,
     frac,
+  };
+}
+
+// The voice of an electric car. The inverter whine rises with the road speed alone; its level and
+// the growl under it follow the throttle. Off the throttle the motors turn into generators: the
+// growl goes, the whine drops to a trace (a little more on the brakes) and the hum is left.
+// The harmonics fade towards the top, where they would only be shrill.
+export function motorTargets(m, c) {
+  const v = c.reverse ? Math.min(c.speed, 12) : c.speed, x = clamp(v / m.top, 0, 1.1);
+  const pull = clamp(c.throttle), roll = clamp(v / 14), regen = (1 - pull) * clamp((v - 2) / 10);
+  // The rotors lag behind the field under power and run ahead of it on the overrun: a hint of pitch.
+  const whineFreq = m.whine[0] + (m.whine[1] - m.whine[0]) * x * (1 + 0.012 * (pull - regen));
+  return {
+    whineFreq, beat: m.beat * (1 + x),
+    whine: m.level * (0.055 * pull * (0.15 + 0.85 * roll) + regen * (0.007 + 0.007 * clamp(c.brake))) * (1 - 0.45 * x),
+    second: m.second * (1 - 0.45 * x), third: m.third * (1 - 0.7 * x),
+    growlFreq: whineFreq / 4, growlCut: whineFreq * (0.4 + 0.9 * pull),
+    growl: m.level * m.growl * pull ** 1.5 * (0.25 + 0.75 * roll) * (1 - 0.4 * x),
+    humFreq: m.hum[0] + m.hum[1] * v, hum: m.hum[2] * (0.25 + 0.35 * roll + 0.4 * pull),
+    crawlFreq: (m.crawl[0] + m.crawl[1] * v) * (c.reverse ? 0.75 : 1), crawl: m.crawl[2] * clamp(v / 1.5) * clamp((9 - v) / 4),
+  };
+}
+
+// Tyre roar, wind, and the tyres working under hard acceleration (`scrub`), all from the speed.
+export function roadTargets(p, c) {
+  const v = c.speed, push = p.motor && !c.reverse ? clamp(((c.accX || 0) - 4) / 8) * clamp(c.throttle) * clamp(v / 2) * clamp((40 - v) / 25) : 0;
+  return {
+    road: c.surface === 2 ? 0 : (p.road || 0) * clamp(v / 80, 0, 1.2) * 0.6, roadFreq: 220 + v * 7,
+    wind: Math.min(v / 95, 1) ** 1.6 * 0.22 * (p.wind || 1), windFreq: 400 + v * 18,
+    scrub: push * (p.motor ? p.motor.scrub : 0),
   };
 }
 
@@ -199,6 +264,7 @@ export class Sound {
     this.ctx = null; this.muted = (() => { try { return localStorage.getItem("apex-gp-muted") === "1"; } catch { return false; } })();
     this.carId = "gt"; this.profile = PROFILES.gt; this.loops = new Map(); this.layers = [];
     this.prevThrottle = 0; this.prevGear = null; this.blipUntil = 0; this.crackle = 0; this.boost = 0; this.lastT = null; this.revs = PROFILES.gt.idle;
+    this.nextPop = 0; this.launch = 0; this.armed = true; this.pulled = null;
   }
 
   // Starts the sound on the first touch or key. A given context (an offline one, to render
@@ -214,17 +280,19 @@ export class Sound {
     const osc = (type, freq) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq; o.start(); return o; };
     const chain = (...nodes) => { for (let i = 1; i < nodes.length; i++) nodes[i - 1].connect(nodes[i]); return nodes[nodes.length - 1]; };
     // Everything meets in `master`, is evened out by a compressor, and passes a soft clipper
-    // that is a straight line up to 0.7 and can never reach full scale.
+    // that is a straight line up to 0.7 and never lets anything past 0.88.
     this.master = gain(this.muted ? 0 : 0.8);
     const guard = ctx.createWaveShaper(), knee = new Float32Array(513);
-    for (let i = 0; i < 513; i++) { const x = i / 256 - 1, a = Math.abs(x); knee[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.25 * Math.tanh((a - 0.7) / 0.25)); }
+    for (let i = 0; i < 513; i++) { const x = i / 256 - 1, a = Math.abs(x); knee[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.18 * Math.tanh((a - 0.7) / 0.18)); }
     guard.curve = knee;
     chain(this.master, ctx.createDynamicsCompressor(), gain(0.8), guard, ctx.destination);
 
     // Noise for the induction, the tyres, the wind and the road.
     const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    let mean = 0;
+    for (let i = 0; i < d.length; i++) { d[i] = Math.random() * 2 - 1; mean += d[i] / d.length; }
+    for (let i = 0; i < d.length; i++) d[i] -= mean;   // no offset to be heard as a thump when a gain opens
     this.noiseBuf = buf;
     const noise = () => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(0, Math.random() * 1.9); return s; };
 
@@ -244,10 +312,14 @@ export class Sound {
     const breath = gain(0.3); this.intake = gain(0);
     chain(noise(), this.iFilter, breath, this.intake, this.shift);
     chain(this.eFilter, gain(2.5), breath.gain);
+    // The howl: the band around a harmonic of the firing frequency, overdriven on its own.
+    this.hFilter = filter("bandpass", 800, 2.5); this.howl = gain(0);
+    const bite = ctx.createWaveShaper(); bite.curve = curve;
+    chain(this.pre, this.hFilter, gain(3), bite, this.howl, this.shift);
     // The limiter: a slow square wave, rounded off, that cuts the engine while `limDepth` is open.
     this.limOsc = osc("square", 13); this.limDepth = gain(0);
     chain(this.limOsc, filter("lowpass", 90), this.limDepth, this.cut.gain);
-    // Turbo whistle and its breath, and the whine of the reverse gear.
+    // Turbo whistle and its breath, and the whine of the gears (reverse and final drive).
     this.turbo = gain(0); this.whistle = osc("sine", 4000); this.tFilter = filter("bandpass", 4000, 4);
     chain(this.whistle, this.turbo, this.master); chain(noise(), this.tFilter, gain(3), this.turbo);
     this.whine = gain(0); this.whineOsc = osc("triangle", 400);
@@ -262,17 +334,28 @@ export class Sound {
     chain(noise(), this.gFilter, gain(2.5), tremble, this.growl, this.master); chain(osc("sine", 37), gain(0.55), tremble.gain);
     this.wind = gain(0); this.wFilter = filter("lowpass", 600);
     chain(noise(), this.wFilter, this.wind, this.master);
+    this.road = gain(0); this.roadFilter = filter("lowpass", 250);
+    const roar = noise(), tread = filter("bandpass", 850, 0.8);
+    chain(roar, this.roadFilter, this.road, this.master); chain(roar, tread, gain(0.45), this.road);
     this.rough = gain(0);
     chain(noise(), filter("lowpass", 300), this.rough, this.master);
     this.rumble = osc("square", 18); this.rumbleGain = gain(0);
     chain(this.rumble, this.rumbleGain, this.master);
-    // The electric motor: a low hum whose pitch follows the speed, an inverter whine above it
-    // that swells under power and fades on the overrun, and a little air noise through the grille.
-    this.motor = gain(0); this.motorOsc = osc("sawtooth", 90);
-    chain(this.motorOsc, filter("lowpass", 500, 0.9), this.motor, this.master);
-    this.inverter = gain(0); this.inverterOsc = osc("sine", 900); this.inverterOsc2 = osc("triangle", 1800);
-    chain(this.inverterOsc, this.inverter, this.master); chain(this.inverterOsc2, gain(0.35), this.inverter);
-    this.quiet = [this.motor, this.inverter, this.engine, this.intake, this.limDepth, this.turbo, this.whine, this.squeal, this.growl, this.wind, this.rough, this.rumbleGain];
+    // The electric motor (see motorTargets). Each voice is a few oscillators into one gain.
+    const voice = (level, ...oscs) => { for (const [o, g] of oscs) chain(o, g, level); return chain(level, this.motor); };
+    this.motor = gain(1); this.motor.connect(this.master);
+    this.humOsc = osc("sine", 50); this.humOsc2 = osc("triangle", 100); this.hum = gain(0);
+    voice(this.hum, [this.humOsc, gain(1)], [this.humOsc2, gain(0.4)]);
+    this.invOsc = osc("sine", 400); this.invOsc2 = osc("triangle", 403); this.invOsc3 = osc("sine", 800); this.invOsc4 = osc("sine", 1200);
+    this.second = gain(0.3); this.third = gain(0.1); this.inverter = gain(0);
+    voice(this.inverter, [this.invOsc, gain(1)], [this.invOsc2, gain(0.6)], [this.invOsc3, this.second], [this.invOsc4, this.third]);
+    this.growlOsc = osc("sawtooth", 100); this.growlOsc2 = osc("sawtooth", 101); this.growlFilter = filter("lowpass", 300, 3); this.mGrowl = gain(0);
+    chain(this.growlOsc, this.growlFilter); chain(this.growlOsc2, this.growlFilter);
+    voice(this.mGrowl, [this.growlFilter, gain(1)]);
+    this.crawlOsc = osc("sine", 200); this.crawlOsc2 = osc("triangle", 300); this.crawl = gain(0);
+    const sway = gain(0.65); chain(osc("sine", 3.2), gain(0.35), sway.gain);
+    chain(sway, this.crawl); chain(this.crawlOsc, sway); chain(this.crawlOsc2, gain(0.5), sway); chain(this.crawl, this.motor);
+    this.quiet = [this.hum, this.inverter, this.mGrowl, this.crawl, this.engine, this.intake, this.howl, this.limDepth, this.turbo, this.whine, this.squeal, this.growl, this.wind, this.road, this.rough, this.rumbleGain];
     this.mountEngine();
   }
 
@@ -280,7 +363,7 @@ export class Sound {
   setCar(id) {
     if (id === this.carId && (this.layers.length || !this.ctx)) return;
     this.carId = id; this.profile = profileFor(id);
-    this.boost = 0; this.crackle = 0; this.prevGear = null;
+    this.boost = 0; this.crackle = 0; this.prevGear = null; this.launch = 0; this.pulled = null;
     if (this.ctx) this.mountEngine();
   }
 
@@ -303,6 +386,7 @@ export class Sound {
     this.layers = this.loops.get(this.carId).map(l => ({ base: l.base, on: voice(l.on, l.base), off: voice(l.off, l.base) }));
     this.body.frequency.value = p.body[0]; this.body.gain.value = p.body[1]; this.body.Q.value = p.body[2];
     this.iFilter.Q.value = p.intake[1]; this.limOsc.frequency.value = p.limHz;
+    if (p.howl) this.hFilter.Q.value = p.howl[1];
   }
 
   setMuted(m) {
@@ -318,23 +402,39 @@ export class Sound {
     if (!active) {
       for (const g of this.quiet) g.gain.setTargetAtTime(0, t, 0.08);
       this.cut.gain.setTargetAtTime(1, t, 0.02);
-      this.prevGear = null; this.prevThrottle = 0; this.crackle = 0;
+      this.prevGear = null; this.prevThrottle = 0; this.crackle = 0; this.launch = 0; this.armed = true; this.pulled = null;
       return;
     }
+
+    if (p.electric) this.updateMotor(c, t, dt); else this.updateEngine(c, t, dt);
+    this.updateRoad(c, t);
+    this.prevThrottle = c.throttle;
+  }
+
+  updateEngine(c, t, dt) {
+    const p = this.profile;
+    for (const g of [this.hum, this.inverter, this.mGrowl, this.crawl]) g.gain.setTargetAtTime(0, t, 0.05);
 
     // A gear change: going up under power the drive is cut for a moment and the exhaust pops
     // (a turbo car breathes out instead); going down the revs are blipped to meet the lower gear.
     if (this.prevGear !== null && c.gear !== this.prevGear && !c.reverse && c.speed > 3) {
       if (c.gear > this.prevGear && c.throttle > 0.5) {
-        const g = this.shift.gain;
-        g.cancelScheduledValues(t); g.setTargetAtTime(0.3, t, 0.008); g.setTargetAtTime(1, t + 0.06, 0.025);
+        const g = this.shift.gain, [low, hold, back] = p.shift || [0.3, 0.06, 1];
+        g.cancelScheduledValues(t); g.setTargetAtTime(low, t, 0.008); g.setTargetAtTime(back, t + hold, back > 1 ? 0.012 : 0.025);
+        if (back > 1) g.setTargetAtTime(1, t + hold + 0.04, 0.05);
         if (p.turbo) this.flutter(0.5); else if (Math.random() < p.crackle + 0.3) this.pop(0.05);
-      } else if (c.gear < this.prevGear) this.blipUntil = t + 0.14;
+      } else if (c.gear < this.prevGear) {
+        this.blipUntil = t + 0.14;
+        if (p.blip) { this.crackle = Math.max(this.crackle, 0.35); this.nextPop = t + 0.16; }
+      }
     }
     this.prevGear = c.reverse ? null : c.gear;
 
-    const rpm = this.revs = soundRevs(p, c, t);
-    const e = engineTargets(p, rpm, t < this.blipUntil ? Math.max(c.throttle, 0.8) : c.throttle);
+    // On the limiter the engine cuts in and out, and the revs fall back a little each time.
+    const blip = t < this.blipUntil, [cut, fall] = p.limit || [0.42, 0];
+    const lim = !c.reverse && c.rpm >= p.redline * 0.992 && c.throttle > 0.5 ? cut : 0;
+    const rpm = this.revs = soundRevs(p, c, t) * (1 + (blip ? p.blip || 0 : 0)) * (1 - (lim ? fall * (0.5 + 0.5 * Math.sin(2 * Math.PI * p.limHz * t)) : 0));
+    const e = engineTargets(p, rpm, blip ? Math.max(c.throttle, 0.8) : c.throttle);
     const k = c.throttle >= this.prevThrottle ? 0.03 : 0.06;   // the note closes more slowly than it opens
     this.layers.forEach((l, i) => {
       l.on.src.playbackRate.setTargetAtTime(rpm / l.base, t, 0.04); l.off.src.playbackRate.setTargetAtTime(rpm / l.base, t, 0.04);
@@ -342,52 +442,68 @@ export class Sound {
     });
     this.pre.gain.setTargetAtTime(e.drive, t, k);
     this.eFilter.frequency.setTargetAtTime(e.cutoff, t, k);
-    if (!p.electric) this.engine.gain.setTargetAtTime(e.gain, t, k);
-    this.intake.gain.setTargetAtTime(p.electric ? 0 : e.intake, t, k);
-    if (p.electric) {
-      // Motor and inverter: pitch from the road speed, loudness from the power being used
-      // (or recovered on the overrun, when the whine drops an octave in level).
-      const m = p.motor, v = c.reverse ? Math.min(c.speed, 12) : c.speed;
-      const load = Math.max(c.throttle, c.brake * 0.5) * 0.85 + 0.15;
-      this.engine.gain.setTargetAtTime(0, t, k);
-      this.motorOsc.frequency.setTargetAtTime(m.hum + v * m.humPerMs, t, 0.05);
-      this.motor.gain.setTargetAtTime((0.025 + 0.07 * load * clamp(v / 25)) * m.level, t, 0.06);
-      this.inverterOsc.frequency.setTargetAtTime(m.whine + v * m.whinePerMs, t, 0.05);
-      this.inverterOsc2.frequency.setTargetAtTime((m.whine + v * m.whinePerMs) * 2, t, 0.05);
-      this.inverter.gain.setTargetAtTime((0.004 + 0.03 * load * clamp(v / 18)) * m.level, t, 0.05);
-    } else {
-      this.motor.gain.setTargetAtTime(0, t, 0.05); this.inverter.gain.setTargetAtTime(0, t, 0.05);
-    }
+    this.engine.gain.setTargetAtTime(e.gain, t, k);
+    this.intake.gain.setTargetAtTime(e.intake, t, k);
+    this.howl.gain.setTargetAtTime(e.howl, t, k); this.hFilter.frequency.setTargetAtTime(e.howlFreq, t, 0.04);
     this.iFilter.frequency.setTargetAtTime(p.intake[0] * (0.7 + 0.6 * e.frac), t, 0.05);
-    // On the limiter the engine cuts in and out.
-    const lim = !p.electric && !c.reverse && c.rpm >= p.redline * 0.992 && c.throttle > 0.5 ? 0.42 : 0;
     this.limDepth.gain.setTargetAtTime(lim, t, 0.02); this.cut.gain.setTargetAtTime(1 - lim, t, 0.02);
 
     // Boost builds with the throttle and the revs, and is let go with a flutter on the lift.
     const want = c.throttle * clamp((rpm - p.idle * 2.2) / (p.redline * 0.35));
     this.boost += (want - this.boost) * (1 - Math.exp(-dt / (want > this.boost ? 0.3 : 0.1)));
-    const lifted = this.prevThrottle > 0.6 && c.throttle < 0.2;
-    if (!p.electric && p.turbo && lifted && this.boost > 0.45) this.flutter(1);
+    // The game eases the pedal over several frames, so a lift is a fall from 0.6 to 0.2 within 0.3 s.
+    if (c.throttle > 0.6) this.pulled = t;
+    const lifted = c.throttle < 0.2 && this.pulled !== null && t - this.pulled < 0.3;
+    if (c.throttle < 0.2) this.pulled = null;
+    if (p.turbo && lifted && this.boost > 0.45) this.flutter(1);
     this.turbo.gain.setTargetAtTime(p.turbo * this.boost ** 2 * 0.035, t, 0.05);
     const whistle = 3000 + this.boost * 5000 + e.frac * 1500;
     this.whistle.frequency.setTargetAtTime(whistle, t, 0.05); this.tFilter.frequency.setTargetAtTime(whistle, t, 0.05);
-    this.whine.gain.setTargetAtTime(c.reverse ? Math.min(c.speed / 4, 1) * 0.03 : 0, t, 0.05);
-    this.whineOsc.frequency.setTargetAtTime(260 + c.speed * 95, t, 0.05);
+    // Reverse is cut straight and sings; the final drive is only heard well above town speed, and
+    // most when it carries torque one way or the other.
+    const [perMs, level] = p.gears || [0, 0], torque = 0.5 + 0.5 * Math.max(c.throttle, c.brake || 0);
+    this.whine.gain.setTargetAtTime(c.reverse ? Math.min(c.speed / 4, 1) * 0.03 : level * torque * clamp(c.speed / 60) ** 0.8, t, 0.05);
+    this.whineOsc.frequency.setTargetAtTime(c.reverse ? 260 + c.speed * 95 : 120 + c.speed * perMs, t, 0.05);
 
-    // A pop from the exhaust when the driver lifts at high revs, then a crackle that dies
-    // away over a second or so and stops as soon as the throttle is opened again.
-    if (!p.electric && lifted && e.frac > 0.5 && c.speed > 20) { this.crackle = 1; this.pop(); }
-    if (c.throttle > 0.3) this.crackle = 0; else this.crackle *= Math.exp(-dt / 0.7);
-    if (this.crackle > 0.05 && Math.random() < dt * 14 * p.crackle * this.crackle * e.frac) this.burst(0.03, p.pop * (1.5 + Math.random() * 2), 0.05 + 0.1 * Math.random() * this.crackle, 1.5);
-    this.prevThrottle = c.throttle;
+    // A pop from the exhaust when the driver lifts at high revs, then a crackle that dies away
+    // within a second or so and stops as soon as the throttle is opened again. The cracks come
+    // in clusters with gaps between them, not as a steady rattle.
+    if (lifted && e.frac > 0.5 && c.speed > 20) { this.crackle = 1; this.nextPop = t + 0.08; this.pop(); }
+    if (c.throttle > 0.3) this.crackle = 0; else this.crackle *= Math.exp(-dt / 0.55);
+    if (this.crackle > 0.1 && t >= this.nextPop) {
+      this.burst(0.06, p.pop * (1.5 + Math.random() * 2.5), p.crackle * (0.9 + 1.4 * Math.random()) * this.crackle ** 0.5, 1.2);
+      this.nextPop = t + (Math.random() < 0.6 ? 0.03 + 0.04 * Math.random() : 0.14 + 0.2 * Math.random()) / (0.5 + p.crackle);
+    }
+  }
 
+  updateMotor(c, t, dt) {
+    const m = this.profile.motor, e = motorTargets(m, c), k = c.throttle >= this.prevThrottle ? 0.05 : 0.09;
+    for (const g of [this.engine, this.intake, this.howl, this.limDepth, this.turbo, this.whine]) g.gain.setTargetAtTime(0, t, 0.05);
+    // Pulling away hard from a standstill swells the hum for a moment.
+    if (c.speed < 1 && c.throttle < 0.3) this.armed = true;
+    if (this.armed && c.speed > 0.2 && c.throttle > 0.6 && !c.reverse) { this.armed = false; this.launch = c.speed < 6 ? 1 : 0; }
+    this.launch *= Math.exp(-dt / 0.45);
+    this.hum.gain.setTargetAtTime(e.hum + m.thump * this.launch * clamp(c.throttle), t, 0.05);
+    this.humOsc.frequency.setTargetAtTime(e.humFreq, t, 0.05); this.humOsc2.frequency.setTargetAtTime(e.humFreq * 2, t, 0.05);
+    this.inverter.gain.setTargetAtTime(e.whine, t, k);
+    this.second.gain.setTargetAtTime(e.second, t, k); this.third.gain.setTargetAtTime(e.third, t, k);
+    this.invOsc.frequency.setTargetAtTime(e.whineFreq, t, 0.05); this.invOsc2.frequency.setTargetAtTime(e.whineFreq + e.beat, t, 0.05);
+    this.invOsc3.frequency.setTargetAtTime(e.whineFreq * 2, t, 0.05); this.invOsc4.frequency.setTargetAtTime(e.whineFreq * 3, t, 0.05);
+    this.mGrowl.gain.setTargetAtTime(e.growl, t, k); this.growlFilter.frequency.setTargetAtTime(e.growlCut, t, k);
+    this.growlOsc.frequency.setTargetAtTime(e.growlFreq, t, 0.05); this.growlOsc2.frequency.setTargetAtTime(e.growlFreq + e.beat / 2, t, 0.05);
+    this.crawl.gain.setTargetAtTime(e.crawl, t, 0.1);
+    this.crawlOsc.frequency.setTargetAtTime(e.crawlFreq, t, 0.05); this.crawlOsc2.frequency.setTargetAtTime(e.crawlFreq * 1.5, t, 0.05);
+  }
+
+  updateRoad(c, t) {
+    const road = roadTargets(this.profile, c);
     const tyre = tyreTargets(c);
     this.squeal.gain.setTargetAtTime(tyre.squeal, t, 0.03);
     this.sFilter.frequency.setTargetAtTime(tyre.pitch, t, 0.05); this.sFilter2.frequency.setTargetAtTime(tyre.pitch * 1.52, t, 0.05);
-    this.growl.gain.setTargetAtTime(tyre.growl, t, 0.04);
+    this.growl.gain.setTargetAtTime(Math.min(1, tyre.growl + road.scrub), t, 0.04);
     this.gFilter.frequency.setTargetAtTime(tyre.growlFreq, t, 0.05);
-    this.wind.gain.setTargetAtTime(Math.min(c.speed / 95, 1) ** 1.6 * 0.22, t, 0.1);
-    this.wFilter.frequency.setTargetAtTime(400 + c.speed * 18, t, 0.1);
+    this.wind.gain.setTargetAtTime(road.wind, t, 0.1); this.wFilter.frequency.setTargetAtTime(road.windFreq, t, 0.1);
+    this.road.gain.setTargetAtTime(road.road, t, 0.1); this.roadFilter.frequency.setTargetAtTime(road.roadFreq, t, 0.1);
     this.rough.gain.setTargetAtTime(c.surface === 2 ? Math.min(c.speed / 40, 1) * 0.35 : 0, t, 0.05);
     this.rumbleGain.gain.setTargetAtTime(c.surface === 1 ? Math.min(c.speed / 50, 1) * 0.07 : 0, t, 0.03);
     this.rumble.frequency.setTargetAtTime(18 + c.speed * 0.9, t, 0.05);
@@ -411,7 +527,7 @@ export class Sound {
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
   }
 
-  pop(delay = 0) { this.burst(0.07, this.profile.pop * (0.8 + Math.random() * 0.6), 0.25, 0.8, delay); }
+  pop(delay = 0) { this.burst(0.07, this.profile.pop * (0.8 + Math.random() * 0.6), 0.8, 0.8, delay); }
 
   // The turbo letting its pressure go: a hiss chopped into quick, slowing beats.
   flutter(level) {
