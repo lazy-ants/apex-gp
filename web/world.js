@@ -29,6 +29,7 @@ const kindAspect = k => (k < 2 ? 0.62 : 1.0);
 export const TIMES = {
   day: { envI: 0.9, fogK: 0.95, bgI: 1, name: "Day", top: 0x2f78d6, horizon: 0xcfe6f7, ground: 0x4f8a3c, fog: 0xcfe6f7, fogFar: 5200, sun: 0xfff1d8, sunI: 3.1, sunPos: [0.45, 0.8, 0.35], hemiSky: 0xbfd9ff, hemiGround: 0x4b5a3a, hemiI: 1.15, exposure: 0.82, lamps: 0, lights: false },
   golden: { envI: 1.0, fogK: 1.0, bgI: 1, name: "Golden hour", top: 0x3d5a9e, horizon: 0xffb86b, ground: 0x4a7a35, fog: 0xf2b684, fogFar: 4200, sun: 0xffa24a, sunI: 3.4, sunPos: [0.9, 0.22, 0.25], hemiSky: 0xffc89a, hemiGround: 0x3d4a2c, hemiI: 0.95, exposure: 1.0, lamps: 0.3, lights: false },
+  rain: { envI: 0.45, fogK: 0.62, bgI: 0.5, name: "Rain", skyFrom: "day", rain: true, top: 0x59636e, horizon: 0x9aa4ab, ground: 0x3d5a35, fog: 0x8d979d, fogNear: 10, fogFar: 460, sun: 0xdfe6ee, sunI: 0.55, sunPos: [0.3, 0.8, 0.3], hemiSky: 0x9aa7b4, hemiGround: 0x38442f, hemiI: 1.0, exposure: 0.92, lamps: 0.2, lights: false },
   night: { envI: 0.22, fogK: 0.25, bgI: 0.16, name: "Night", top: 0x04081a, horizon: 0x1a2650, ground: 0x142318, fog: 0x0b1230, fogFar: 2600, sun: 0x7f9bff, sunI: 0.22, sunPos: [-0.4, 0.7, 0.3], hemiSky: 0x2a3a78, hemiGround: 0x0b1410, hemiI: 0.45, exposure: 0.95, lamps: 1, lights: true },
 };
 
@@ -482,14 +483,23 @@ export class World {
     this.sunDirection = (this.sunDirection || new THREE.Vector3()).set(...t.sunPos).normalize();
     this.sun.color.setHex(t.sun); this.sun.intensity = t.sunI;
     this.hemi.color.setHex(t.hemiSky); this.hemi.groundColor.setHex(t.hemiGround); this.hemi.intensity = t.hemiI;
-    this.scene.fog.color.setHex(t.fog); this.scene.fog.far = t.fogFar;
+    this.scene.fog.color.setHex(t.fog); this.scene.fog.near = t.fogNear || 300; this.scene.fog.far = t.fogFar;
     this.groundMat.color.setHex(name === "night" ? 0x1b2218 : 0x6f7b58);
     this.treeMats.forEach(m => m.color.setHex(name === "night" ? 0x2a4636 : 0xffffff));
     this.lampHeads.material.color.setHex(t.lamps > 0.5 ? 0xffe6b0 : 0x6b6558);
     this.lampLight.intensity = t.lamps > 0.5 ? 900 : 0;
     this.renderer.toneMappingExposure = t.exposure;
     this.nightMode = t.lights;
+    this.setWet(!!t.rain);
+    this.rainOn = !!t.rain;
     this.applySky(name);
+  }
+
+  // A wet road is darker and glossy, the grass and trees darker too.
+  setWet(on) {
+    const m = this.road && this.road.material;
+    if (m) { m.roughness = on ? 0.42 : 1; m.color.setHex(on ? 0x6c6f72 : 0xb0b0b0); m.envMapIntensity = on ? 2.2 : 1; }
+    if (this.groundMat && this.timeName !== "night") this.groundMat.color.setHex(on ? 0x3f4a36 : 0x6f7b58);
   }
 
   // The photographic sky: background, reflections, the direction of the sun and the
@@ -498,20 +508,23 @@ export class World {
   applySky(name) {
     const apply = r => {
       if (this.timeName !== name || this.disposed) return;
-      this.sky.visible = false;
-      this.scene.background = r.background;
+      // Rain: a flat grey overcast drawn by the painted sky; only the lighting comes from the panorama.
+      this.sky.visible = !!TIMES[name].rain;
+      this.scene.background = TIMES[name].rain ? null : r.background;
       this.scene.environment = r.env;
       this.scene.environmentIntensity = TIMES[name].envI;
       this.scene.backgroundIntensity = TIMES[name].bgI;
       this.sunDirection.copy(r.sunDir);
       this.scene.fog.color.copy(r.haze).multiplyScalar(TIMES[name].fogK);
+      if (TIMES[name].rain) this.scene.fog.color.lerp(new THREE.Color(0x8d979d), 0.65);
       this.hemi.intensity = TIMES[name].hemiI * 0.3;
     };
-    const have = peekSky(name);
+    const skyName = TIMES[name].skyFrom || name; // the rain uses the overcast-looking day panorama, darkened
+    const have = peekSky(skyName);
     if (have) { apply(have); return; }
     this.sky.visible = true;
     this.scene.background = null; this.scene.environment = null;
-    loadSky(name, this.renderer).then(apply).catch(e => console.warn("sky panorama not loaded:", e));
+    loadSky(skyName, this.renderer).then(apply).catch(e => console.warn("sky panorama not loaded:", e));
   }
 
   follow(pos) {

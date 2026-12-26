@@ -134,16 +134,24 @@ function buildScene() {
 // While the player is still in the menu, fetch and prefilter the other skies so
 // that changing the light later is instant and never stalls a race.
 async function preloadSkies() {
-  for (const name of [settings.time, ...Object.keys(TIMES)]) {
+  const skies = [...new Set([settings.time, ...Object.keys(TIMES)].map(n => TIMES[n].skyFrom || n))];
+  for (const name of skies) {
     await new Promise(r => setTimeout(r, 1200));
     if (started) return;
     try { await loadSky(name, renderer); } catch (e) { console.warn("sky preload failed:", e); return; }
   }
 }
 
+// A wet road: the physics and the sound follow the Rain light.
+function applyWeather() {
+  const wet = !!(TIMES[settings.time] && TIMES[settings.time].rain);
+  if (window.setWet) window.setWet(wet);
+  sound.setRain(wet);
+}
 function newRaceNow() {
   seed = Math.floor(Math.random() * 2 ** 32);
   window.newRace(seed, settings.laps, settings.track, settings.car);
+  applyWeather();
   window.autopilot(location.hash === "#autopilot"); // a demo mode: the built-in driver races
   tv = JSON.parse(window.track());
   // The saved record of this circuit and car becomes the lap to beat, and its ghost races with you.
@@ -212,7 +220,7 @@ function buildMenu() {
   showCarNote();
   showRecords();
   chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; store.set("apex-gp-laps", v); newRaceNow(); });
-  chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; store.set("apex-gp-time", v); world.setTime(v); applyNight(); });
+  chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; store.set("apex-gp-time", v); world.setTime(v); applyWeather(); applyNight(); });
   chips($("qualityChoices"), [["auto", "Auto"], ...QUALITY.map((q, i) => [String(i), q.name])], settings.quality, v => {
     settings.quality = v; store.set("apex-gp-quality", v);
     qAuto = v === "auto"; qLevel = qAuto ? 0 : +v; qBad = 0; applyQuality();
@@ -341,7 +349,7 @@ function cycleTime() {
   const names = Object.keys(TIMES);
   settings.time = names[(names.indexOf(settings.time) + 1) % names.length];
   store.set("apex-gp-time", settings.time);
-  world.setTime(settings.time); applyNight();
+  world.setTime(settings.time); applyWeather(); applyNight();
 }
 function hold(id, key) {
   const el = $(id);
@@ -644,7 +652,8 @@ function frame(now) {
   const cinematic = !started || cur.phase === "ready" || paused || !$("results").hidden;
   dofNow += ((cinematic ? 0.011 : 0.0016) - dofNow) * (1 - Math.exp(-dt * 3));
   focusPoint.set(pos.x, 0.7, pos.z).project(camera);
-  fx.motes.visible = post.useFx;
+  fx.motes.visible = post.useFx && !world.rainOn; // the rain fills the air instead
+  fx.rain.update(camera.position, now / 1000, !!world.rainOn, world.nightMode);
   fx.motes.update(camera.position, Math.min(dt, 0.1), now / 1000, world.nightMode);
   post.render(world.scene, camera, { speed: c.speed, time: now / 1000, dof: post.useFx ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
   watchFrameRate(now, active);

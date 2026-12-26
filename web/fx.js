@@ -193,6 +193,55 @@ class Motes {
   }
 }
 
+// Rain: streaks that fall in a box around the camera. The whole motion is computed in the
+// vertex shader from the time, so the CPU does nothing per frame but set two uniforms.
+const RAIN_VERT = `
+attribute vec3 aBase; attribute float aEnd;
+uniform vec3 uCam; uniform float uTime; uniform vec3 uVel; uniform float uAlpha;
+varying float vAlpha;
+void main(){
+  vec3 p = aBase + uVel * uTime;
+  p.x = mod(p.x - uCam.x + 16.0, 32.0) - 16.0 + uCam.x;
+  p.z = mod(p.z - uCam.z + 16.0, 32.0) - 16.0 + uCam.z;
+  p.y = mod(p.y, 20.0);
+  p -= uVel * 0.03 * aEnd;
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  float dist = -mv.z;
+  vAlpha = uAlpha * (1.0 - aEnd * 0.85) * smoothstep(0.5, 3.0, dist) * (1.0 - smoothstep(14.0, 24.0, dist));
+  gl_Position = projectionMatrix * mv;
+}`;
+const RAIN_FRAG = `varying float vAlpha; void main(){ if (vAlpha < 0.01) discard; gl_FragColor = vec4(0.78, 0.84, 0.9, vAlpha); }`;
+
+class Rain {
+  constructor(scene, count = 1600) {
+    const base = new Float32Array(count * 6), end = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      const x = (Math.random() - 0.5) * 32, y = Math.random() * 20, z = (Math.random() - 0.5) * 32;
+      base.set([x, y, z, x, y, z], i * 6);
+      end[i * 2] = 0; end[i * 2 + 1] = 1;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 6), 3));
+    g.setAttribute("aBase", new THREE.BufferAttribute(base, 3));
+    g.setAttribute("aEnd", new THREE.BufferAttribute(end, 1));
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: RAIN_VERT, fragmentShader: RAIN_FRAG, transparent: true, depthWrite: false,
+      uniforms: { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uVel: { value: new THREE.Vector3(-2.5, -24, 1.5) }, uAlpha: { value: 0.5 } },
+    });
+    this.lines = new THREE.LineSegments(g, this.mat);
+    this.lines.frustumCulled = false; this.lines.visible = false;
+    scene.add(this.lines);
+  }
+
+  update(cam, time, on, night) {
+    this.lines.visible = on;
+    if (!on) return;
+    const u = this.mat.uniforms;
+    u.uCam.value.copy(cam); u.uTime.value = time % 1000;
+    u.uAlpha.value = night ? 0.3 : 0.5;
+  }
+}
+
 export class Effects {
   constructor(scene) {
     this.skids = new Skids(scene);
@@ -200,6 +249,7 @@ export class Effects {
     this.glow = new Cloud(700, true);
     scene.add(this.smoke.points, this.glow.points);
     this.motes = new Motes(scene);
+    this.rain = new Rain(scene);
   }
 
   resize(heightPx) {

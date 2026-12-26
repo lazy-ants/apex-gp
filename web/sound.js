@@ -338,6 +338,8 @@ export class Sound {
     const roar = noise(), tread = filter("bandpass", 850, 0.8);
     chain(roar, this.roadFilter, this.road, this.master); chain(roar, tread, gain(0.45), this.road);
     this.rough = gain(0);
+    this.rain = gain(0); this.rainFilter = filter("bandpass", 5200, 0.5);
+    chain(noise(), this.rainFilter, this.rain, this.master);
     chain(noise(), filter("lowpass", 300), this.rough, this.master);
     this.rumble = osc("square", 18); this.rumbleGain = gain(0);
     chain(this.rumble, this.rumbleGain, this.master);
@@ -355,7 +357,7 @@ export class Sound {
     this.crawlOsc = osc("sine", 200); this.crawlOsc2 = osc("triangle", 300); this.crawl = gain(0);
     const sway = gain(0.65); chain(osc("sine", 3.2), gain(0.35), sway.gain);
     chain(sway, this.crawl); chain(this.crawlOsc, sway); chain(this.crawlOsc2, gain(0.5), sway); chain(this.crawl, this.motor);
-    this.quiet = [this.hum, this.inverter, this.mGrowl, this.crawl, this.engine, this.intake, this.howl, this.limDepth, this.turbo, this.whine, this.squeal, this.growl, this.wind, this.road, this.rough, this.rumbleGain];
+    this.quiet = [this.rain, this.hum, this.inverter, this.mGrowl, this.crawl, this.engine, this.intake, this.howl, this.limDepth, this.turbo, this.whine, this.squeal, this.growl, this.wind, this.road, this.rough, this.rumbleGain];
     this.mountEngine();
   }
 
@@ -389,6 +391,9 @@ export class Sound {
     if (p.howl) this.hFilter.Q.value = p.howl[1];
   }
 
+  // Rain on the body and the road: a steady hiss of filtered noise.
+  setRain(on) { this.rainOn = on; }
+
   setMuted(m) {
     this.muted = m; try { localStorage.setItem("apex-gp-muted", m ? "1" : "0"); } catch { /* not saved */ }
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.05);
@@ -399,6 +404,7 @@ export class Sound {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, p = this.profile;
     const dt = clamp(t - (this.lastT ?? t), 0, 0.1); this.lastT = t;
+    if (active) this.rain.gain.setTargetAtTime(this.rainOn ? 0.07 : 0, t, 0.4);
     if (!active) {
       for (const g of this.quiet) g.gain.setTargetAtTime(0, t, 0.08);
       this.cut.gain.setTargetAtTime(1, t, 0.02);

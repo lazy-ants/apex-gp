@@ -69,6 +69,8 @@ assert.ok(v.car.vx > -0.1 && !v.car.reverse, `the plain brake never reverses, go
 for (let i = 0; i < 60 * 3; i++) v = JSON.parse(globalThis.step(1 / 60, 0, 0, 1, false, true)); // the back key
 assert.ok(v.car.vx < -2 && v.car.reverse, `holding back at a standstill reverses, got vx ${v.car.vx}`);
 
+assert.equal(typeof globalThis.setWet, "function", "the page can make the road wet");
+globalThis.setWet(false);
 const run = (seed) => { globalThis.newRace(seed, 1); globalThis.begin(); let s; for (let i = 0; i < 60 * 12; i++) s = globalThis.step(1 / 60, 0.1, i > 500 ? 1 : 0, 0, false); return s; };
 assert.equal(run(7), run(7), "the same seed plays out the same way");
 // The built-in driver (the page's #autopilot demo) must wait for the lights and then
