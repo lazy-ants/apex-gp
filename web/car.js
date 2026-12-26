@@ -86,6 +86,10 @@ export class CarModel {
     this.root = new THREE.Group();   // placed on the ground, turned to the heading
     this.body = new THREE.Group();   // pitches and rolls on its springs
     this.root.add(this.body);
+    this.shell = new THREE.Group();  // everything seen from outside
+    this.cockpit = new THREE.Group(); // what the driver sees: dashboard and wheel
+    this.cockpit.visible = false;
+    this.body.add(this.shell, this.cockpit);
     this.paint = new THREE.MeshPhysicalMaterial({ color: 0xa80d16, metalness: 0.55, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.03 });
     this.accent = new THREE.MeshStandardMaterial({ color: 0x15171a, metalness: 0.3, roughness: 0.45 });
     this.carbon = new THREE.MeshStandardMaterial({ color: 0x0d0e10, metalness: 0.4, roughness: 0.38 });
@@ -99,7 +103,7 @@ export class CarModel {
     this.setLivery(livery);
   }
 
-  mesh(geo, mat, x = 0, y = 0, z = 0, parent = this.body) {
+  mesh(geo, mat, x = 0, y = 0, z = 0, parent = this.shell) {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
     parent.add(m);
@@ -177,21 +181,21 @@ export class CarModel {
     this.flameT = 0;
     // Racing stripes down the middle for the liveries that have them.
     this.stripes = new THREE.Group();
-    this.body.add(this.stripes);
+    this.shell.add(this.stripes);
     this.mesh(loft([[2.1, 0.12, 0.575, 0.585, 0, 2], [1.2, 0.14, 0.725, 0.735, 0, 2], [0.88, 0.14, 0.775, 0.785, 0, 2]], 12), accent, 0, 0, 0, this.stripes);
     this.mesh(loft([[0.2, 0.14, 1.195, 1.205, 0, 2], [-0.6, 0.14, 1.22, 1.23, 0, 2], [-1.0, 0.14, 1.12, 1.13, 0, 2]], 12), accent, 0, 0, 0, this.stripes);
     this.mesh(loft([[-1.1, 0.14, 0.9, 0.91, 0, 2], [-1.9, 0.14, 0.92, 0.93, 0, 2], [-2.15, 0.14, 0.86, 0.87, 0, 2]], 12), accent, 0, 0, 0, this.stripes);
     // The inside, for the driver's-eye camera: dashboard and a steering wheel.
-    this.mesh(new THREE.BoxGeometry(0.5, 0.1, 1.2), this.dash, 0.62, 0.78, 0);
+    this.mesh(new THREE.BoxGeometry(0.5, 0.1, 1.2), this.dash, 0.62, 0.76, 0, this.cockpit);
     const column = new THREE.Group();           // sets the angle of the wheel
-    column.position.set(0.52, 0.93, -0.34);
+    column.position.set(0.66, 0.9, -0.34);
     column.rotation.z = 0.5;
-    this.body.add(column);
+    this.cockpit.add(column);
     this.steering = new THREE.Group();          // turns with the steering
     this.steering.rotation.y = Math.PI / 2;
     column.add(this.steering);
-    this.mesh(new THREE.TorusGeometry(0.17, 0.018, 10, 30), this.dash, 0, 0, 0, this.steering).castShadow = false;
-    this.mesh(new THREE.BoxGeometry(0.3, 0.02, 0.02), this.dash, 0, 0, 0, this.steering).castShadow = false;
+    this.mesh(new THREE.TorusGeometry(0.14, 0.016, 10, 30), this.dash, 0, 0, 0, this.steering).castShadow = false;
+    this.mesh(new THREE.BoxGeometry(0.22, 0.016, 0.016), this.dash, 0, 0, 0, this.steering).castShadow = false;
     for (const [spec, steer] of [[FRONT, true], [REAR, false]]) {
       for (const s of [-1, 1]) this.wheel(spec, s, steer);
     }
@@ -212,6 +216,13 @@ export class CarModel {
     spin.add(m);
     this.body.parent.add(group); // wheels follow the root, not the rocking body
     this.wheels.push({ group, spin, steers, side, r: spec.r });
+  }
+
+  // The driver's-eye camera sits inside the car: show only the dashboard and wheel, so
+  // pillars, mirrors and the roof do not fill the screen.
+  setCockpit(on) {
+    this.shell.visible = !on; this.cockpit.visible = on;
+    for (const w of this.wheels) w.group.visible = !on;
   }
 
   setLivery(i) {

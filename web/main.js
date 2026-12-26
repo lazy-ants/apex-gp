@@ -203,8 +203,7 @@ function readInput() {
   if (keys.has("ArrowLeft") || keys.has("a") || keys.has("A") || pad.left) steer += 1;
   if (keys.has("ArrowRight") || keys.has("d") || keys.has("D") || pad.right) steer -= 1;
   if (keys.has("ArrowUp") || keys.has("w") || keys.has("W") || pad.gas) thr = 1;
-  if (keys.has("ArrowDown") || keys.has("s") || keys.has("S") || pad.brake) brk = 1;
-  if (keys.has(" ") || pad.drs) drs = true;
+  if (keys.has("ArrowDown") || keys.has("s") || keys.has("S") || keys.has(" ") || pad.brake) brk = 1;
   const gp = (navigator.getGamepads && [...navigator.getGamepads()].find(Boolean)) || null;
   if (gp) {
     const ax = gp.axes[0] || 0;
@@ -212,7 +211,7 @@ function readInput() {
     const rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
     if (rt > 0.05) thr = Math.max(thr, rt);
     if (lt > 0.05) brk = Math.max(brk, lt);
-    if (gp.buttons[0] && gp.buttons[0].pressed) drs = true;
+    if (gp.buttons[0] && gp.buttons[0].pressed) brk = 1;
   }
   return [clamp(steer, -1, 1), thr, brk, drs];
 }
@@ -489,6 +488,7 @@ function frame(now) {
   const a = active ? acc / FIXED : 1;
   const c = lerpCar(prev.car, cur.car, a);
   car.update(c, dt);
+  car.setCockpit(camMode === 2);
   const pos = toScene(c.x, c.y, 0);
   car.root.position.set(pos.x, 0, pos.z);
   car.root.visible = !(camMode === 2 && started && cur.phase !== "ready") || true;
