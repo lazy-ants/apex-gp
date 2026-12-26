@@ -1,0 +1,75 @@
+//go:build js && wasm
+
+// Command wasm exposes the race to the page. The page calls newRace(seed, laps),
+// track() once, begin() to start the lights and step(dt, steer, throttle, brake,
+// drs) once per frame; step returns the view as JSON.
+package main
+
+import (
+	"encoding/json"
+	"syscall/js"
+
+	"github.com/lazy-ants/apex-gp/internal/sim"
+)
+
+func main() {
+	var race *sim.Race
+	var driver *sim.Driver // when set, it drives instead of the player
+
+	js.Global().Set("newRace", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		race = sim.NewRace(uint64(args[0].Float()), args[1].Int())
+		return nil
+	}))
+	js.Global().Set("track", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		if race == nil {
+			return "{}"
+		}
+		return marshal(race.TrackView())
+	}))
+	js.Global().Set("begin", js.FuncOf(func(_ js.Value, _ []js.Value) any {
+		if race != nil {
+			race.Begin()
+		}
+		return nil
+	}))
+	js.Global().Set("setAssist", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if race != nil {
+			race.Car.Assist = args[0].Bool()
+		}
+		return nil
+	}))
+	// autopilot(true) lets the built-in driver race, for demos and tests of the page.
+	js.Global().Set("autopilot", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		driver = nil
+		if args[0].Bool() {
+			driver = sim.NewDriver(0.9)
+		}
+		return nil
+	}))
+	js.Global().Set("step", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if race == nil {
+			return "{}"
+		}
+		in := sim.Controls{Steer: args[1].Float(), Throttle: args[2].Float(), Brake: args[3].Float(), DRS: args[4].Bool()}
+		if driver != nil && race.Phase() != sim.PhaseReady {
+			if race.Phase() == sim.PhaseCountdown {
+				in = sim.Controls{} // the driver waits for the lights like everybody else
+			} else {
+				in = driver.Drive(race.Track, race.Car)
+			}
+		}
+		race.Step(args[0].Float(), in)
+		return marshal(race.View())
+	}))
+
+	js.Global().Call("onGameReady")
+	select {} // keep the runtime alive for the callbacks above
+}
+
+func marshal(v any) string {
+	out, err := json.Marshal(v)
+	if err != nil {
+		return "{}"
+	}
+	return string(out)
+}

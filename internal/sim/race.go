@@ -25,7 +25,11 @@ const (
 )
 
 // Pose is where a car was.
-type Pose struct{ X, Y, H float32 }
+type Pose struct {
+	X float32 `json:"x"`
+	Y float32 `json:"y"`
+	H float32 `json:"h"`
+}
 
 // Event is something that happened during a step. The page turns events into
 // sounds and messages.
@@ -270,22 +274,29 @@ func (r *Race) emit(kind string, v float64) { r.events = append(r.events, Event{
 
 // CarView is what the page needs to draw and sound the car.
 type CarView struct {
-	X, Y, Heading float64
-	Speed         float64 // m/s
-	Vx, Vy, Yaw   float64
-	Delta         float64 // steering angle of the front wheels
-	Gear          int
-	RPM           float64
-	Throttle      float64
-	Brake         float64
-	DRS           bool
-	Surface       int // 0 track, 1 kerb, 2 grass
-	Lateral       float64
-	SlipF, SlipR  float64
-	AccX, AccY    float64
-	Spin, Lock    float64 // driven wheels breaking away, front wheels locking
-	Wear          float64
-	Grip          float64
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+	Heading  float64 `json:"heading"`
+	Speed    float64 `json:"speed"` // m/s
+	Vx       float64 `json:"vx"`
+	Vy       float64 `json:"vy"`
+	Yaw      float64 `json:"yaw"`
+	Delta    float64 `json:"delta"` // steering angle of the front wheels
+	Gear     int     `json:"gear"`
+	RPM      float64 `json:"rpm"`
+	Throttle float64 `json:"throttle"`
+	Brake    float64 `json:"brake"`
+	DRS      bool    `json:"drs"`
+	Surface  int     `json:"surface"` // 0 track, 1 kerb, 2 grass
+	Lateral  float64 `json:"lateral"`
+	SlipF    float64 `json:"slipF"`
+	SlipR    float64 `json:"slipR"`
+	AccX     float64 `json:"accX"`
+	AccY     float64 `json:"accY"`
+	Spin     float64 `json:"spin"` // driven wheels breaking away
+	Lock     float64 `json:"lock"` // front wheels locking
+	Wear     float64 `json:"wear"`
+	Grip     float64 `json:"grip"`
 }
 
 // View is everything the page draws in one frame.
