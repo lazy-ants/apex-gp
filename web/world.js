@@ -1,6 +1,7 @@
 // The world around the circuit: ground, road, kerbs, barriers, stands, the
 // start gantry, trees, hills and the sky. Everything is built in code.
 import * as THREE from "./vendor/three.min.js";
+import { surface, loadSky, peekSky } from "./assets.js";
 
 // Simulation metres (x east, y north) to scene metres (x east, z south).
 export const toScene = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -16,47 +17,19 @@ function canvasTexture(w, h, draw, repeat = true) {
   return t;
 }
 
-// Turns a greyscale height picture into a tangent space normal map, wrapping at
-// the edges so it tiles. Used to give asphalt and grass a surface the light
-// can catch.
-export function normalMapFrom(source, strength = 2, repeat = true) {
-  const w = source.width, h = source.height;
-  const src = source.getContext("2d").getImageData(0, 0, w, h).data;
-  const out = document.createElement("canvas");
-  out.width = w; out.height = h;
-  const g = out.getContext("2d"), img = g.createImageData(w, h);
-  const hAt = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const dx = (hAt(x + 1, y) - hAt(x - 1, y)) * strength, dy = (hAt(x, y + 1) - hAt(x, y - 1)) * strength;
-      const len = Math.hypot(dx, dy, 1), o = (y * w + x) * 4;
-      img.data[o] = (-dx / len * 0.5 + 0.5) * 255; img.data[o + 1] = (dy / len * 0.5 + 0.5) * 255; img.data[o + 2] = (1 / len * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(out);
-  t.anisotropy = 8;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-
-function heightCanvas(w, h, draw) {
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  draw(c.getContext("2d"), w, h);
-  return c;
-}
-
 // A small seeded random generator, so the scenery is the same on every visit.
 function rng(seed) {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
+const kindHeight = k => (k < 2 ? 15 : 12);
+const kindAspect = k => (k < 2 ? 0.62 : 1.0);
+
 export const TIMES = {
-  day: { name: "Day", top: 0x2f78d6, horizon: 0xcfe6f7, ground: 0x4f8a3c, fog: 0xcfe6f7, fogFar: 5200, sun: 0xfff1d8, sunI: 3.1, sunPos: [0.45, 0.8, 0.35], hemiSky: 0xbfd9ff, hemiGround: 0x4b5a3a, hemiI: 1.15, exposure: 0.95, lamps: 0, lights: false },
-  golden: { name: "Golden hour", top: 0x3d5a9e, horizon: 0xffb86b, ground: 0x4a7a35, fog: 0xf2b684, fogFar: 4200, sun: 0xffa24a, sunI: 3.4, sunPos: [0.9, 0.22, 0.25], hemiSky: 0xffc89a, hemiGround: 0x3d4a2c, hemiI: 0.95, exposure: 1.0, lamps: 0.3, lights: false },
-  night: { name: "Night", top: 0x04081a, horizon: 0x1a2650, ground: 0x142318, fog: 0x0b1230, fogFar: 2600, sun: 0x7f9bff, sunI: 0.55, sunPos: [-0.4, 0.7, 0.3], hemiSky: 0x2a3a78, hemiGround: 0x0b1410, hemiI: 0.75, exposure: 1.1, lamps: 1, lights: true },
+  day: { envI: 1.0, fogK: 1.0, name: "Day", top: 0x2f78d6, horizon: 0xcfe6f7, ground: 0x4f8a3c, fog: 0xcfe6f7, fogFar: 5200, sun: 0xfff1d8, sunI: 3.1, sunPos: [0.45, 0.8, 0.35], hemiSky: 0xbfd9ff, hemiGround: 0x4b5a3a, hemiI: 1.15, exposure: 0.95, lamps: 0, lights: false },
+  golden: { envI: 1.0, fogK: 1.0, name: "Golden hour", top: 0x3d5a9e, horizon: 0xffb86b, ground: 0x4a7a35, fog: 0xf2b684, fogFar: 4200, sun: 0xffa24a, sunI: 3.4, sunPos: [0.9, 0.22, 0.25], hemiSky: 0xffc89a, hemiGround: 0x3d4a2c, hemiI: 0.95, exposure: 1.0, lamps: 0.3, lights: false },
+  night: { envI: 1.0, fogK: 1.0, name: "Night", top: 0x04081a, horizon: 0x1a2650, ground: 0x142318, fog: 0x0b1230, fogFar: 2600, sun: 0x7f9bff, sunI: 0.55, sunPos: [-0.4, 0.7, 0.3], hemiSky: 0x2a3a78, hemiGround: 0x0b1410, hemiI: 0.75, exposure: 1.1, lamps: 1, lights: true },
 };
 
 export class World {
@@ -87,7 +60,6 @@ export class World {
     this.buildStands();
     this.buildGantry();
     this.buildTrees();
-    this.buildHills();
     this.buildLamps();
     this.buildSky();
     this.timeName = "";
@@ -125,51 +97,29 @@ export class World {
     return g;
   }
 
+  // The painted textures never change, so they are drawn once and shared by every
+  // scene. Rebuilding a circuit then costs almost nothing.
   buildTextures() {
+    if (!World.sharedTextures) {
+      const holder = {};
+      World.prototype.drawTextures.call(holder);
+      for (const t of Object.values(holder)) t.userData.shared = true;
+      World.sharedTextures = holder;
+    }
+    Object.assign(this, World.sharedTextures);
+  }
+
+  drawTextures() {
     const r = rng(7);
-    this.texAsphalt = canvasTexture(512, 512, (g, w, h) => {
-      g.fillStyle = "#34363b"; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 26000; i++) {
-        const v = 40 + r() * 50 | 0;
-        g.fillStyle = `rgba(${v},${v},${v + 4},${0.25 + r() * 0.4})`;
-        g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2);
-      }
-      // The darker, rubbered-in line the cars run on, and the white lines at the edges.
+    // The white edge lines and the dark line the tyres lay down, on a see-through background.
+    this.texMarks = canvasTexture(256, 64, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
       const grad = g.createLinearGradient(0, 0, w, 0);
-      grad.addColorStop(0.2, "rgba(0,0,0,0)"); grad.addColorStop(0.5, "rgba(0,0,0,0.22)"); grad.addColorStop(0.8, "rgba(0,0,0,0)");
+      grad.addColorStop(0.2, "rgba(0,0,0,0)"); grad.addColorStop(0.5, "rgba(0,0,0,0.32)"); grad.addColorStop(0.8, "rgba(0,0,0,0)");
       g.fillStyle = grad; g.fillRect(0, 0, w, h);
-      g.fillStyle = "#f2f2ee";
-      g.fillRect(w * 0.006, 0, w * 0.014, h);
-      g.fillRect(w * 0.98, 0, w * 0.014, h);
+      g.fillStyle = "rgba(244,244,240,0.92)";
+      g.fillRect(w * 0.006, 0, w * 0.014, h); g.fillRect(w * 0.98, 0, w * 0.014, h);
     });
-    // Surface detail: tiny stones in the asphalt (rougher where the tyres have not
-    // been, smoother and shinier on the rubbered line) and blades in the grass.
-    const stones = heightCanvas(512, 512, (g, w, h) => {
-      g.fillStyle = "#808080"; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 60000; i++) {
-        const v = 90 + r() * 120 | 0, s = 0.6 + r() * 1.4;
-        g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(r() * w, r() * h, s, 0, 7); g.fill();
-      }
-    });
-    this.normAsphalt = normalMapFrom(stones, 2.2);
-    this.normAsphalt.repeat.set(5, 12);
-    const rough = heightCanvas(256, 256, (g, w, h) => {
-      g.fillStyle = "#e6e6e6"; g.fillRect(0, 0, w, h);
-      const grad = g.createLinearGradient(0, 0, w, 0);
-      grad.addColorStop(0.18, "rgba(0,0,0,0)"); grad.addColorStop(0.5, "rgba(0,0,0,0.42)"); grad.addColorStop(0.82, "rgba(0,0,0,0)");
-      g.fillStyle = grad; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 3000; i++) { const v = 150 + r() * 90 | 0; g.fillStyle = `rgba(${v},${v},${v},0.35)`; g.fillRect(r() * w, r() * h, 2, 2); }
-    });
-    this.roughAsphalt = new THREE.CanvasTexture(rough);
-    const blades = heightCanvas(256, 256, (g, w, h) => {
-      g.fillStyle = "#707070"; g.fillRect(0, 0, w, h);
-      g.lineWidth = 1.2;
-      for (let i = 0; i < 5000; i++) {
-        const v = 100 + r() * 130 | 0, x = r() * w, y = r() * h;
-        g.strokeStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 3, y + 3 + r() * 5); g.stroke();
-      }
-    });
-    this.normGrass = normalMapFrom(blades, 2.4);
     this.texKerb = canvasTexture(64, 128, (g, w, h) => {
       g.fillStyle = "#d9262b"; g.fillRect(0, 0, w, h / 2);
       g.fillStyle = "#f4f4f4"; g.fillRect(0, h / 2, w, h / 2);
@@ -178,14 +128,6 @@ export class World {
       g.fillStyle = "#58953f"; g.fillRect(0, 0, w, h / 2);
       g.fillStyle = "#4d8838"; g.fillRect(0, h / 2, w, h / 2);
       for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(30,70,20,${r() * 0.18})`; g.fillRect(r() * w, r() * h, 1, 3); }
-    });
-    this.texGrass = canvasTexture(512, 512, (g, w, h) => {
-      g.fillStyle = "#3f7a31"; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 9000; i++) {
-        const l = 26 + r() * 22 | 0;
-        g.fillStyle = `hsla(${95 + r() * 25},${40 + r() * 20}%,${l}%,${0.25 + r() * 0.35})`;
-        g.fillRect(r() * w, r() * h, 2 + r() * 5, 2 + r() * 5);
-      }
     });
     this.texWall = canvasTexture(1024, 128, (g, w, h) => {
       const bands = [["#d9262b", "APEX GP"], ["#f4f4f4", "FULL SEND"], ["#1768c9", "BOX BOX"], ["#f2b705", "GRIP"], ["#12a150", "SLIPSTREAM"], ["#f4f4f4", "APEX GP"]];
@@ -209,8 +151,9 @@ export class World {
   }
 
   buildGround() {
-    const t = this.texGrass; t.repeat.set(120, 120); this.normGrass.repeat.set(900, 900);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ map: t, normalMap: this.normGrass, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 1 }));
+    const rep = [1800, 1800];
+    const grass = new THREE.MeshStandardMaterial({ map: surface("grass-diff", { colour: true, repeat: rep }), normalMap: surface("grass-nor_gl", { repeat: rep }), roughnessMap: surface("grass-rough", { repeat: rep }), roughness: 1, color: 0x8c9a76 });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), grass);
     m.rotation.x = -Math.PI / 2; m.position.set(this.bounds.cx, -0.06, -this.bounds.cy); m.receiveShadow = true;
     this.ground = m; this.scene.add(m);
     this.groundMat = m.material;
@@ -218,9 +161,16 @@ export class World {
 
   buildRoad() {
     const n = this.pts.length, hw = this.tv.halfWidth, wall = this.tv.wall, kerb = this.tv.kerb;
-    this.texAsphalt.repeat.set(1, 1);
-    const road = new THREE.Mesh(this.ribbon(0, n, -hw, hw, 0.02, 1 / 12),
-      new THREE.MeshStandardMaterial({ map: this.texAsphalt, normalMap: this.normAsphalt, normalScale: new THREE.Vector2(0.22, 0.22), roughnessMap: this.roughAsphalt, roughness: 1, metalness: 0 }));
+    // Photographic asphalt, a tile about two metres across, with the white lines and the
+    // rubbered-in racing line laid over it as a transparent decal.
+    const asphalt = new THREE.MeshStandardMaterial({
+      map: surface("asphalt-diff", { colour: true, repeat: [6, 6] }), normalMap: surface("asphalt-nor_gl", { repeat: [6, 6] }),
+      roughnessMap: surface("asphalt-rough", { repeat: [6, 6] }), roughness: 1, metalness: 0, color: 0xb0b0b0,
+    });
+    const road = new THREE.Mesh(this.ribbon(0, n, -hw, hw, 0.02, 1 / 12), asphalt);
+    const marks = new THREE.Mesh(this.ribbon(0, n, -hw, hw, 0.028, 1 / 12),
+      new THREE.MeshStandardMaterial({ map: this.texMarks, transparent: true, depthWrite: false, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    marks.receiveShadow = true; this.scene.add(marks);
     road.receiveShadow = true; this.scene.add(road);
     this.road = road;
     // Mown run-off on both sides, from the kerb to the barrier.
@@ -370,8 +320,11 @@ export class World {
     const r = rng(11);
     const n = this.pts.length, wall = this.tv.wall, clear = wall + 14;
     // Trees are scattered around the road, thick near it and thinning out.
-    const pines = [], broad = [];
-    for (let tries = 0; pines.length + broad.length < 2400 && tries < 14000; tries++) {
+    World.spots ??= new Map();
+    const spotKey = `${Math.round(this.tv.length)}:${n}`;
+    let cached = World.spots.get(spotKey);
+    const pines = cached ? cached.pines : [], broad = cached ? cached.broad : [];
+    for (let tries = 0; !cached && pines.length + broad.length < 1500 && tries < 14000; tries++) {
       const base = this.pts[(r() * n) | 0], a = r() * Math.PI * 2, d = clear + Math.pow(r(), 1.8) * 520;
       const x = base.x + Math.cos(a) * d, y = base.y + Math.sin(a) * d;
       let ok = true;
@@ -380,42 +333,73 @@ export class World {
       const spot = [x, y, 0.7 + r() * 0.9, r()];
       (r() < 0.62 ? pines : broad).push(spot);
     }
-    const trunkG = new THREE.CylinderGeometry(0.25, 0.4, 3, 6); trunkG.translate(0, 1.5, 0);
-    const coneG = new THREE.ConeGeometry(2.4, 6, 7); coneG.translate(0, 5.2, 0);
-    const coneG2 = new THREE.ConeGeometry(1.8, 5, 7); coneG2.translate(0, 8.2, 0);
-    const blobG = new THREE.IcosahedronGeometry(3.1, 1); blobG.scale(1, 0.85, 1); blobG.translate(0, 6.2, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b3f2a, roughness: 1 });
-    const mk = (g, mat, list) => new THREE.InstancedMesh(g, mat, Math.max(1, list.length));
-    const pineMat = new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true });
-    const broadMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
-    const meshes = { tp: mk(trunkG, trunkMat, pines), c1: mk(coneG, pineMat, pines), c2: mk(coneG2, pineMat, pines), tb: mk(trunkG, trunkMat, broad), bl: mk(blobG, broadMat, broad) };
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
-    const place = (list, set, tint) => list.forEach(([x, y, sc, v], i) => {
-      m.compose(toScene(x, y, 0), q.setFromAxisAngle(up, v * 6), new THREE.Vector3(sc, sc * (0.9 + v * 0.4), sc));
-      set.forEach(o => o.setMatrixAt(i, m));
-      tint(c, v, i);
-      set.filter(o => o !== meshes.tp && o !== meshes.tb).forEach(o => o.setColorAt(i, c));
+    if (!cached) World.spots.set(spotKey, { pines, broad });
+    // Trees are two crossed, upright pictures each, drawn once on a canvas: conifers
+    // and broad-leaved trees in a few shades. Cheap enough for thousands of them.
+    const sprites = [this.treeSprite(0, 41), this.treeSprite(0, 42), this.treeSprite(1, 43), this.treeSprite(1, 44)];
+    const quad = new THREE.BufferGeometry();
+    const P = [-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0, 0, 0, -0.5, 0, 0, 0.5, 0, 1, 0.5, 0, 1, -0.5];
+    quad.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    quad.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1], 2));
+    quad.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0], 3));
+    quad.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    const all = pines.map(t => [...t, 0]).concat(broad.map(t => [...t, 2]));
+    this.treeMats = [];
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+    sprites.forEach((tex, k) => {
+      const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
+      this.treeMats.push(mat);
+      const mine = all.filter((t, i) => (t[4] + (i % 2)) === k);
+      if (!mine.length) return;
+      const mesh = new THREE.InstancedMesh(quad, mat, mine.length);
+      mine.forEach(([x, y, sc, v], i) => {
+        const h = (kindHeight(k) * sc) * (0.85 + v * 0.5);
+        m.compose(toScene(x, y, 0), q.setFromAxisAngle(up, v * 40), new THREE.Vector3(h * kindAspect(k), h, h * kindAspect(k)));
+        mesh.setMatrixAt(i, m);
+        mesh.setColorAt(i, col.setHSL(0.02 * (v - 0.5), 0.0, 0.82 + 0.3 * v));
+      });
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
     });
-    place(pines, [meshes.tp, meshes.c1, meshes.c2], (col, v) => col.setHSL(0.3 + v * 0.05, 0.42, 0.17 + v * 0.08));
-    // Broad-leaved trees: mostly green, a few turning for autumn.
-    place(broad, [meshes.tb, meshes.bl], (col, v) => v > 0.88 ? col.setHSL(0.07 + v * 0.05, 0.62, 0.34) : col.setHSL(0.22 + v * 0.08, 0.45, 0.22 + v * 0.1));
-    for (const o of Object.values(meshes)) { o.castShadow = true; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; this.scene.add(o); }
-    this.treeMats = [pineMat, broadMat];
   }
 
-  buildHills() {
-    const r = rng(23);
-    const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x3d5b4a, roughness: 1, flatShading: true });
-    for (let i = 0; i < 46; i++) {
-      const a = (i / 46) * Math.PI * 2 + r() * 0.1, d = this.bounds.r + 1500 + r() * 900, h = 160 + r() * 380;
-      const m = new THREE.Mesh(new THREE.ConeGeometry(300 + r() * 420, h, 6 + (r() * 3 | 0)), mat);
-      m.position.set(this.bounds.cx + Math.cos(a) * d, h / 2 - 8, -this.bounds.cy + Math.sin(a) * d);
-      m.rotation.y = r() * 3;
-      g.add(m);
-    }
-    this.hills = g; this.hillMat = mat;
-    this.scene.add(g);
+  // One tree picture, 256 by 384 pixels, see-through around the leaves.
+  treeSprite(kind, seed) {
+    World.sprites ??= new Map();
+    const key = `${kind}:${seed}`;
+    if (World.sprites.has(key)) return World.sprites.get(key);
+    const r = rng(seed);
+    const t = canvasTexture(256, 384, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      const leaf = (x, y, rad, hue, l) => {
+        g.fillStyle = `hsl(${hue},${34 + r() * 18}%,${l}%)`;
+        g.beginPath(); g.ellipse(x, y, rad, rad * 0.8, r() * 3, 0, 7); g.fill();
+      };
+      if (kind === 0) {
+        g.fillStyle = "#3a2a1c"; g.fillRect(w / 2 - 5, h - 60, 10, 60);
+        // Tiers of needles: wide at the bottom, narrow at the top, lit from the left.
+        for (let tier = 0; tier < 9; tier++) {
+          const y = h - 50 - tier * 34, half = 112 - tier * 11;
+          for (let i = 0; i < 260; i++) {
+            const k = r(), x = w / 2 + (k * 2 - 1) * half * (1 - (r() * 0.35)), yy = y - r() * 50 + Math.abs(k * 2 - 1) * 26;
+            const lit = (1 - k) * 8 + r() * 10;
+            leaf(x, yy, 4 + r() * 6, 108 + r() * 22, 12 + lit);
+          }
+        }
+      } else {
+        g.fillStyle = "#4a3624"; g.fillRect(w / 2 - 7, h - 170, 14, 170);
+        g.lineWidth = 6; g.strokeStyle = "#4a3624";
+        for (const dx of [-50, 0, 50]) { g.beginPath(); g.moveTo(w / 2, h - 150); g.lineTo(w / 2 + dx, h - 215); g.stroke(); }
+        for (let i = 0; i < 1500; i++) {
+          const a = r() * 6.283, d = Math.sqrt(r()) * 112, x = w / 2 + Math.cos(a) * d * 1.05, y = 170 + Math.sin(a) * d * 0.9;
+          const lit = (1 - (x / w)) * 14 + (1 - y / 280) * 10 + r() * 10;
+          leaf(x, y, 5 + r() * 9, 78 + r() * 40, 14 + lit);
+        }
+      }
+    });
+    t.userData.shared = true;
+    World.sprites.set(key, t);
+    return t;
   }
 
   buildLamps() {
@@ -482,29 +466,40 @@ export class World {
     const u = this.skyMat.uniforms;
     u.top.value.setHex(t.top); u.horizon.value.setHex(t.horizon); u.sunColor.value.setHex(t.sun);
     u.sunDir.value.set(...t.sunPos); u.night.value = name === "night" ? 1 : 0;
-    this.sunDirection = new THREE.Vector3(...t.sunPos).normalize();
+    this.sunDirection = (this.sunDirection || new THREE.Vector3()).set(...t.sunPos).normalize();
     this.sun.color.setHex(t.sun); this.sun.intensity = t.sunI;
     this.hemi.color.setHex(t.hemiSky); this.hemi.groundColor.setHex(t.hemiGround); this.hemi.intensity = t.hemiI;
     this.scene.fog.color.setHex(t.fog); this.scene.fog.far = t.fogFar;
-    this.groundMat.color.setHex(name === "night" ? 0x20301f : 0xffffff);
-    this.hillMat.color.setHex(name === "night" ? 0x0e1830 : name === "golden" ? 0x6a5a58 : 0x4d6d5d);
+    this.groundMat.color.setHex(name === "night" ? 0x2a3326 : 0x8c9a76);
     this.treeMats.forEach(m => m.color.setHex(name === "night" ? 0x2a4636 : 0xffffff));
     this.lampHeads.material.color.setHex(t.lamps > 0.5 ? 0xffe6b0 : 0x6b6558);
     this.lampLight.intensity = t.lamps > 0.5 ? 900 : 0;
     this.renderer.toneMappingExposure = t.exposure;
     this.nightMode = t.lights;
-    // Reflections for the paint come from this sky.
-    const envScene = new THREE.Scene();
-    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), this.skyMat.clone()));
-    const pm = new THREE.PMREMGenerator(this.renderer);
-    if (this.envTarget) this.envTarget.dispose();
-    this.envTarget = pm.fromScene(envScene, 0.02);
-    this.scene.environment = this.envTarget.texture;
-    this.scene.environmentIntensity = name === "night" ? 0.35 : 0.9;
-    pm.dispose();
+    this.applySky(name);
   }
 
-  // Keep the sun's shadow box and the lamp glow over the car.
+  // The photographic sky: background, reflections, the direction of the sun and the
+  // haze colour all come from one panorama. Until it has loaded (or if it cannot be
+  // loaded) the painted sky stays.
+  applySky(name) {
+    const apply = r => {
+      if (this.timeName !== name || this.disposed) return;
+      this.sky.visible = false;
+      this.scene.background = r.background;
+      this.scene.environment = r.env;
+      this.scene.environmentIntensity = TIMES[name].envI;
+      this.sunDirection.copy(r.sunDir);
+      this.scene.fog.color.copy(r.haze).multiplyScalar(TIMES[name].fogK);
+      this.hemi.intensity = TIMES[name].hemiI * 0.3;
+    };
+    const have = peekSky(name);
+    if (have) { apply(have); return; }
+    this.sky.visible = true;
+    this.scene.background = null; this.scene.environment = null;
+    loadSky(name, this.renderer).then(apply).catch(e => console.warn("sky panorama not loaded:", e));
+  }
+
   follow(pos) {
     const snap = 1; // snap the shadow box to whole metres so the shadows do not shimmer
     const x = Math.round(pos.x / snap) * snap, z = Math.round(pos.z / snap) * snap;
@@ -517,17 +512,19 @@ export class World {
 
   // Frees the GPU memory of this circuit before another one replaces it.
   dispose() {
+    this.disposed = true;
     const seen = new Set();
     this.scene.traverse(o => {
       if (o.geometry) o.geometry.dispose();
       for (const m of [].concat(o.material || [])) {
         if (seen.has(m)) continue;
         seen.add(m);
-        for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose();
+        for (const k in m) if (m[k] && m[k].isTexture && !m[k].userData.shared) m[k].dispose();
         m.dispose();
       }
     });
-    if (this.envTarget) this.envTarget.dispose();
+    // The panoramas and the surface textures are shared by every scene: keep them.
+    this.scene.background = null; this.scene.environment = null;
     this.scene.clear();
   }
 }

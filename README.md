@@ -82,6 +82,10 @@ make smoke    # checks the trimmed three.js bundle, then loads the built wasm in
 
 The Go tests check the physics against things a driver would notice: 0 to 100 km/h in about two to three seconds, a top speed between 320 and 365 km/h, braking distances, cornering grip, that DRS opens and closes at the right moments, that the barrier stops the car, that lap and sector times add up, that a cut voids the lap, and that races are repeatable. Every circuit is checked to be a closed loop with drivable corners and no stretch of road that comes within barrier distance of another, and the built-in driver must finish a valid lap on each. CI also builds the WebAssembly module, checks that the trimmed three.js has every class the page uses, and runs a Node smoke test against the built game.
 
+## Credits
+
+The sky panoramas and the asphalt and grass textures are CC0 assets from [Poly Haven](https://polyhaven.com) (Greg Zaal, Jarod Guest, Dimitrios Savva, Charlotte Baglioni); the list is in `web/assets/CREDITS.md`. The panorama also supplies the reflections on the car, the direction of the sun and the colour of the haze, so the light always matches the sky.
+
 ## License
 
 MIT © Lazy Ants

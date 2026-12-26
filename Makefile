@@ -6,7 +6,7 @@ GO ?= go
 web:
 	rm -rf dist && mkdir -p dist
 	cp web/index.html web/*.js web/manifest.webmanifest dist/
-	cp -r web/icons web/vendor dist/
+	cp -r web/icons web/vendor web/assets dist/
 	cp "$$($(GO) env GOROOT)/lib/wasm/wasm_exec.js" dist/
 	GOOS=js GOARCH=wasm $(GO) build -trimpath -ldflags="-s -w" -o dist/game.wasm ./cmd/wasm
 	@# Version every file URL with a checksum. Browsers keep files for ten minutes on GitHub Pages and a

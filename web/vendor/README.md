@@ -1,12 +1,7 @@
 # Vendored three.js
 
-`three.min.js` is three.js 0.188.0 (MIT, see `three.LICENSE.txt`), reduced to the
-classes the game uses with esbuild:
+`three.min.js` is three.js 0.188.0 (MIT, see `three.LICENSE.txt`), reduced with esbuild to the
+classes the game uses, plus `DataUtils` and the `HDRLoader` example loader for the HDR skies.
 
-```sh
-npm pack three@0.188.0 && tar xzf three-0.188.0.tgz
-# entry.js: export { <the names listed by  grep -ohE "THREE\.[A-Za-z0-9]+" web/*.js> } from "./package/build/three.module.js";
-npx esbuild entry.js --bundle --minify --format=esm --outfile=web/vendor/three.min.js
-```
-
-If a new class is needed, add it to the entry and bundle again.
+Rebuild it with `scripts/build-vendor.sh` after using a new `THREE.<Name>` in `web/*.js`.
+`node scripts/check-vendor.mjs` (also run in CI) fails if a class the page uses is missing.
