@@ -223,7 +223,7 @@ export class World {
   buildBarriers() {
     const n = this.pts.length, wall = this.tv.wall;
     this.texWall.repeat.set(1, 1);
-    const mat = new THREE.MeshStandardMaterial({ map: this.texWall, roughness: 0.6 });
+    const mat = new THREE.MeshStandardMaterial({ map: this.texWall, roughness: 0.6, side: THREE.DoubleSide }); // seen from behind it is still a wall
     const topMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.8 });
     for (const side of [1, -1]) {
       const pos = [], uv = [], idx = [];

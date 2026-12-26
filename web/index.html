@@ -76,7 +76,7 @@
   button.link { margin-left: 10px; background: none; border: 1px solid #556; color: var(--ink); border-radius: 999px; padding: 10px 18px; font: inherit; cursor: pointer; }
   #build { color: #667; font-size: 11px; margin-top: 8px; }
   table { width: 100%; border-collapse: collapse; margin: 10px 0; font-variant-numeric: tabular-nums; } td, th { padding: 4px 8px; text-align: right; border-bottom: 1px solid #262d3d; } th:first-child, td:first-child { text-align: left; } th { color: var(--dim); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
-  td.bestlap { color: #c58bff; font-weight: 700; } td.void { color: #ff5c5c; text-decoration: line-through; }
+  td.bestlap { color: #c58bff; font-weight: 700; }
   #pad { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 10; }
   .pbtn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 22px; border: 2px solid rgba(255, 255, 255, .35); background: rgba(10, 13, 20, .45); color: #fff; font: 800 15px system-ui; display: grid; place-items: center; }
   .pbtn.on { background: rgba(255, 255, 255, .38); }
@@ -86,6 +86,7 @@
   #brake { right: calc(var(--safe-r) + 148px); bottom: calc(var(--safe-b) + 18px); width: 100px; height: 100px; background: rgba(220, 40, 40, .35); }
   #hbBtn { right: calc(var(--safe-r) + 148px); bottom: calc(var(--safe-b) + 128px); width: 80px; height: 46px; border-radius: 14px; }
   .top { top: calc(var(--safe-t) + 124px); width: 42px; height: 42px; border-radius: 12px; font-size: 18px; }
+  .pick { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 6px 0; }
   #fsBtn { display: none; } #pauseBtn { left: calc(var(--safe-l) + 12px); } #muteBtn { left: calc(var(--safe-l) + 62px); } #camBtn { left: calc(var(--safe-l) + 112px); } #fsBtn { left: calc(var(--safe-l) + 162px); }
   #rotate { display: none; position: fixed; inset: 0; z-index: 40; background: #0b0e14; place-items: center; text-align: center; font-size: 22px; font-weight: 700; padding: 30px; }
   .touch-only { display: none; }
@@ -140,15 +141,19 @@
       <div class="choices"><label>Paint</label><span id="liveryChoices"></span></div>
     </details>
     <div class="keys">
-      <span><kbd>←</kbd><kbd>→</kbd> steer</span><span><kbd>↑</kbd> gas</span><span><kbd>Shift</kbd> handbrake</span><span><kbd>↓</kbd> or <kbd>Space</kbd> brake, hold to reverse</span><span><kbd>C</kbd> camera</span><span><kbd>P</kbd> pause</span><span><kbd>R</kbd> restart</span><span><kbd>M</kbd> sound</span>
+      <span><kbd>←</kbd><kbd>→</kbd> steer</span><span><kbd>↑</kbd> gas</span><span><kbd>Shift</kbd> handbrake</span><span><kbd>Space</kbd> brake</span><span><kbd>↓</kbd> brake, hold to reverse</span><span><kbd>C</kbd> camera</span><span><kbd>P</kbd> pause</span><span><kbd>R</kbd> restart</span><span><kbd>M</kbd> sound</span>
     </div>
     <p class="more touch-only">◀ ▶ steer on the left, GAS and BRAKE on the right.</p>
-    <p class="more">Keep a wheel on the white line or the lap is void.</p>
+    <p class="more">Arrow keys on this screen: left and right pick the track, up and down the car.</p>
     <button class="go" id="go" disabled>Loading…</button><button class="link" id="iosBtn" hidden>Play in full screen on iPhone</button>
     <div id="build">build dev</div>
   </div>
 </div>
-<div class="overlay" id="pause" hidden><div class="card"><h1>Paused</h1><button class="go" id="resume">Resume</button><button class="link" id="pauseRestart">Restart</button><button class="link" id="pauseMenu">Back to the menu</button></div></div>
+<div class="overlay" id="pause" hidden><div class="card"><h1>Paused</h1>
+  <div class="pick"><button class="chip" id="trackPrev">◀</button><span>Track: <b id="pauseTrack"></b></span><button class="chip" id="trackNext">▶</button></div>
+  <div class="pick"><button class="chip" id="carPrev">▲</button><span>Car: <b id="pauseCar"></b></span><button class="chip" id="carNext">▼</button></div>
+  <p class="more">Left and right change the track, up and down change the car. The race starts again.</p>
+  <button class="go" id="resume">Resume</button><button class="link" id="pauseRestart">Restart</button><button class="link" id="pauseMenu">Back to the menu</button></div></div>
 <div class="overlay" id="results" hidden><div class="card"><h1>Chequered <span>flag</span></h1><div id="resultBody"></div><button class="go" id="again">Race again</button><button class="link" id="resultsMenu">Back to the menu</button></div></div>
 <div class="overlay" id="iosHelp" hidden>
   <div class="card">

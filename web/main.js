@@ -78,7 +78,7 @@ let seed = 1;
 const keys = new Set();
 const pad = { left: false, right: false, gas: false, brake: false, hb: false };
 let camMode = 0, camHeading = 0, camPos = new THREE.Vector3(), shake = 0, introT = 0, msgTimer = 0;
-let lapTimes = [], voidLaps = new Set(), lastLapNo = 1, bestEver = 0;
+let lapTimes = [], bestEver = 0;
 let acc = 0, last = 0, prevThrottle = 0, fullThrottleAt = -9;
 const smokeAcc = [0, 0, 0, 0];
 
@@ -98,7 +98,8 @@ async function boot() {
   sound.setCar(settings.car);
   if (!circuitList.some(c => c.id === settings.track)) settings.track = circuitList[0].id;
   const fromHash = new URLSearchParams(location.search).get("track");
-  if (circuitList.some(c => c.id === fromHash)) settings.track = fromHash;
+  // A new visit starts on a random circuit, unless the address asks for one.
+  settings.track = circuitList.some(c => c.id === fromHash) ? fromHash : circuitList[Math.floor(Math.random() * circuitList.length)].id;
   newRaceNow();
   car = new CarModel(settings.livery, settings.car);
   addHeadlights();
@@ -148,7 +149,7 @@ function newRaceNow() {
   const saved = bestOf(storage, settings.track, settings.car);
   hadRecord = !!saved && window.loadBestLap(JSON.stringify(saved));
   prev = cur = JSON.parse(window.step(0, 0, 0, 0, false));
-  lapTimes = []; voidLaps = new Set(); lastLapNo = 1; bestEver = hadRecord ? saved.time : 0;
+  lapTimes = []; bestEver = hadRecord ? saved.time : 0;
   if ($("recordNote")) showRecords();
 }
 
@@ -180,12 +181,33 @@ function chips(host, items, selected, onPick) {
     host.appendChild(b);
   });
 }
+// Track and car can be changed from the start screen and from the pause screen, by mouse or
+// with the arrow keys. During a race the change starts the race again.
+let choicesChanged = false;
+function chooseTrack(v) {
+  if (v === settings.track) return;
+  settings.track = v; newRaceNow(); buildScene(); showTrackNote();
+  if (started) choicesChanged = true; // the race starts again when the pause screen is closed
+  refreshChoices();
+}
+function chooseCar(v) {
+  if (v === settings.car) return;
+  settings.car = v; store.set("apex-gp-car", v); swapCar();
+  if (started) choicesChanged = true; // the race starts again when the pause screen is closed
+  refreshChoices();
+}
+const cycle = (list, id, d) => list[(list.findIndex(x => x.id === id) + d + list.length) % list.length].id;
+function refreshChoices() {
+  chips($("trackChoices"), circuitList.map(c => [c.id, c.name]), settings.track, chooseTrack);
+  chips($("carChoices"), carList.map(c => [c.id, c.name]), settings.car, chooseCar);
+  const tn = (circuitList.find(c => c.id === settings.track) || {}).name, cn = (carList.find(c => c.id === settings.car) || {}).name;
+  $("pauseTrack").textContent = tn; $("pauseCar").textContent = cn;
+  showRecords();
+}
 function buildMenu() {
-  chips($("trackChoices"), circuitList.map(c => [c.id, c.name]), settings.track, v => {
-    settings.track = v; store.set("apex-gp-track", v); newRaceNow(); buildScene(); showTrackNote();
-  });
+  chips($("trackChoices"), circuitList.map(c => [c.id, c.name]), settings.track, chooseTrack);
   showTrackNote();
-  chips($("carChoices"), carList.map(c => [c.id, c.name]), settings.car, v => { settings.car = v; store.set("apex-gp-car", v); swapCar(); });
+  chips($("carChoices"), carList.map(c => [c.id, c.name]), settings.car, chooseCar);
   showCarNote();
   showRecords();
   chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; store.set("apex-gp-laps", v); newRaceNow(); });
@@ -256,12 +278,14 @@ function keyName(k) { return k.length === 1 ? k.toLowerCase() : k; }
 
 // ---- input -----------------------------------------------------------------------
 function readInput() {
-  let steer = 0, thr = 0, brk = 0, hb = false;
+  let steer = 0, thr = 0, brk = 0, hb = false, rev = false;
   if (keys.has("ArrowLeft") || keys.has("a") || keys.has("A") || pad.left) steer += 1;
   if (keys.has("ArrowRight") || keys.has("d") || keys.has("D") || pad.right) steer -= 1;
   if (keys.has("ArrowUp") || keys.has("w") || keys.has("W") || pad.gas) thr = 1;
   if (keys.has("Shift") || keys.has("x") || pad.hb) hb = true;
-  if (keys.has("ArrowDown") || keys.has("s") || keys.has("S") || keys.has(" ") || pad.brake) brk = 1;
+  // The space bar only brakes. "Back" brakes and, once the car has stopped, reverses.
+  if (keys.has(" ")) brk = 1;
+  if (keys.has("ArrowDown") || keys.has("s") || keys.has("S") || pad.brake) { brk = 1; rev = true; }
   const gp = (navigator.getGamepads && [...navigator.getGamepads()].find(Boolean)) || null;
   if (gp) {
     const ax = gp.axes[0] || 0;
@@ -271,8 +295,9 @@ function readInput() {
     if (lt > 0.05) brk = Math.max(brk, lt);
     if (gp.buttons[0] && gp.buttons[0].pressed) brk = 1;
     if (gp.buttons[1] && gp.buttons[1].pressed) hb = true;
+    if (gp.buttons[4] && gp.buttons[4].pressed) { brk = 1; rev = true; } // left bumper: back
   }
-  return [clamp(steer, -1, 1), thr, brk, hb];
+  return [clamp(steer, -1, 1), thr, brk, hb, rev];
 }
 // The Start button (9) pauses and resumes, like P. It is read here, every frame, because
 // the race input is not read while the game is paused.
@@ -287,13 +312,21 @@ addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts such as Cmd+F or Cmd+L are not game keys
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
   const kn = keyName(e.key);
+  // On the start and pause screens the arrows pick the track (left, right) and the car (up, down).
+  if ((paused || (!started && !$("menu").hidden)) && circuitList.length) {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (d) {
+      if (!e.repeat) { if (d[0]) chooseTrack(cycle(circuitList, settings.track, d[0])); else chooseCar(cycle(carList, settings.car, d[1])); }
+      return;
+    }
+  }
   if (e.repeat) { keys.add(kn); return; }
   keys.add(kn);
   const k = e.key.toLowerCase();
   if ((e.key === "Enter") && !started && !$("go").disabled) startRace();
   else if (e.key === "Enter" && paused) resume();
   else if (k === "r") restart();
-  else if (k === "c") camMode = (camMode + 1) % 3;
+  else if (k === "c") camMode = (camMode + 1) % 2;
   else if (!world || !car) return;
   else if (k === "t") cycleTime();
   else if (k === "l") { settings.livery = (settings.livery + 1) % LIVERIES.length; car.setLivery(settings.livery); store.set("apex-gp-livery", settings.livery); }
@@ -317,7 +350,7 @@ function hold(id, key) {
   el.addEventListener("contextmenu", e => e.preventDefault());
 }
 hold("left", "left"); hold("right", "right"); hold("gas", "gas"); hold("brake", "brake"); hold("hbBtn", "hb"); 
-$("camBtn").addEventListener("click", () => { camMode = (camMode + 1) % 3; });
+$("camBtn").addEventListener("click", () => { camMode = (camMode + 1) % 2; });
 $("pauseBtn").addEventListener("click", () => pause());
 const muteBtn = $("muteBtn");
 function setMuted(m) { sound.setMuted(m); muteBtn.textContent = m ? "🔇" : "🔊"; }
@@ -325,8 +358,10 @@ muteBtn.addEventListener("click", () => setMuted(!sound.muted));
 muteBtn.textContent = sound.muted ? "🔇" : "🔊";
 
 // ---- pause, full screen and landscape ----------------------------------------------
-function pause() { if (!running || paused) return; paused = true; for (const k in pad) pad[k] = false; keys.clear(); $("pause").hidden = false; }
-function resume() { paused = false; $("pause").hidden = true; last = performance.now(); sound.start(); }
+function pause() { if (!running || paused) return; refreshChoices(); paused = true; for (const k in pad) pad[k] = false; keys.clear(); $("pause").hidden = false; }
+function resume() {
+  if (choicesChanged) { choicesChanged = false; restart(); return; }
+  paused = false; $("pause").hidden = true; last = performance.now(); sound.start(); }
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 addEventListener("blur", pause);
 addEventListener("pagehide", pause);
@@ -353,7 +388,7 @@ $("go").onclick = startRace;
 $("again").onclick = restart;
 // Back to the start screen to change track, car or settings. The record's ghost is reloaded with the new race.
 function toMenu() {
-  clearTimeout(finishTimer);
+  clearTimeout(finishTimer); choicesChanged = false;
   $("pause").hidden = true; $("results").hidden = true; $("hud").hidden = true; $("menu").hidden = false;
   started = false; running = false; paused = false;
   for (const k in pad) pad[k] = false; keys.clear();
@@ -362,6 +397,7 @@ function toMenu() {
   showRecords();
 }
 $("pauseMenu").onclick = toMenu; $("resultsMenu").onclick = toMenu; $("pauseRestart").onclick = restart;
+for (const [id, fn] of [["trackPrev", () => chooseTrack(cycle(circuitList, settings.track, -1))], ["trackNext", () => chooseTrack(cycle(circuitList, settings.track, 1))], ["carPrev", () => chooseCar(cycle(carList, settings.car, -1))], ["carNext", () => chooseCar(cycle(carList, settings.car, 1))]]) $(id).onclick = fn;
 addEventListener("resize", resize);
 
 // ---- the camera --------------------------------------------------------------------
@@ -378,14 +414,6 @@ function updateCamera(dt, c, alpha) {
     camera.lookAt(pos.x, 0.55, pos.z);
     camHeading = c.heading; camPos.copy(camera.position);
     fov = 50;
-  } else if (camMode === 2) {
-    const head = new THREE.Vector3(0.12, 1.06, -0.34).applyAxisAngle(UP, c.heading).add(pos);
-    camera.position.copy(head);
-    const look = head.clone().add(fwd.clone().multiplyScalar(30)); look.y = 0.6;
-    camera.up.set(0, 1, 0);
-    camera.lookAt(look);
-    camera.rotateZ(-clamp(c.accY * 0.0006, -0.05, 0.05));
-    fov = 74 + speedK * 18;
   } else {
     camHeading += wrap(c.heading + clamp(c.vy / Math.max(c.vx, 20), -0.3, 0.3) * 0.6 - camHeading) * (1 - Math.exp(-dt * 6.5));
     const cf = new THREE.Vector3(Math.cos(camHeading), 0, -Math.sin(camHeading));
@@ -454,16 +482,16 @@ function handle(e, c) {
   switch (e.kind) {
     case "go": message("LIGHTS OUT", "lights", 1400); break;
     case "jump": message("JUMP START  +5s", "bad", 2600); break;
-    case "cut": message("TRACK LIMITS  LAP TIME DELETED", "bad", 2600); voidLaps.add(lastLapNo); $("laptime").classList.add("bad"); break;
     case "wall": shake = Math.min(1, e.value / 35); if (world) { const p = toScene(c.x, c.y, 0); fx.sparks(p.x, 0.5, p.z, 0, 0, 30, 1.5); }; break;
     case "drift": message(`DRIFT  +${e.value}`, "good", 1800); break;
     case "best": {
-      message(`${hadRecord ? "NEW RECORD" : "NEW BEST LAP"}  ${fmt(e.value)}`, "good", 2600); bestEver = e.value;
+      const more = lapTimes.length + 1 < settings.laps; // the ghost of this lap races the next one
+      message(`${hadRecord ? "NEW RECORD" : "NEW BEST LAP"}  ${fmt(e.value)}${more ? "  ·  GHOST ON" : ""}`, "good", 2600); bestEver = e.value;
       const lap = window.bestLap();
       if (lap && saveBest(storage, settings.track, settings.car, JSON.parse(lap))) hadRecord = true;
       break;
     }
-    case "lap": if (!voidLaps.has(lastLapNo)) addLap(storage, settings.track, settings.car, e.value); lapTimes.push(e.value); lastLapNo += 1; $("laptime").classList.remove("bad"); break;
+    case "lap": addLap(storage, settings.track, settings.car, e.value); lapTimes.push(e.value); break;
     case "finish": finish(); break;
   }
 }
@@ -491,9 +519,8 @@ function finish() {
     const total = cur.total;
     let rows = "";
     lapTimes.forEach((t, i) => {
-      const isVoid = voidLaps.has(i + 1);
-      const best = !isVoid && Math.abs(t - cur.best) < 1e-9;
-      rows += `<tr><td>Lap ${i + 1}</td><td class="${isVoid ? "void" : best ? "bestlap" : ""}">${fmt(t)}</td></tr>`;
+      const best = Math.abs(t - cur.best) < 1e-9;
+      rows += `<tr><td>Lap ${i + 1}</td><td class="${best ? "bestlap" : ""}">${fmt(t)}</td></tr>`;
     });
     $("resultBody").innerHTML = `<table><tr><th>Lap</th><th>Time</th></tr>${rows}${cur.penalty ? `<tr><td>Jump start</td><td>+${cur.penalty.toFixed(0)}.000</td></tr>` : ""}<tr><td><b>Race</b></td><td><b>${fmt(total)}</b></td></tr></table><p>Best lap <b style="color:#c58bff">${fmt(cur.best)}</b></p>${topLapsHtml()}`;
     $("results").hidden = false;
@@ -585,10 +612,10 @@ function frame(now) {
   if (active) {
     acc += dt;
     let n = 0;
-    const [steer, thr, brk, hb] = readInput();
+    const [steer, thr, brk, hb, rev] = readInput();
     while (acc >= FIXED && n++ < 6) {
       prev = cur;
-      cur = JSON.parse(window.step(FIXED, steer, thr, brk, hb));
+      cur = JSON.parse(window.step(FIXED, steer, thr, brk, hb, rev));
       acc -= FIXED;
       for (const e of cur.events || []) handle(e, cur.car);
     }
@@ -600,10 +627,8 @@ function frame(now) {
   const a = active ? acc / FIXED : 1;
   const c = lerpCar(prev.car, cur.car, a);
   car.update(c, dt);
-  car.setCockpit(camMode === 2);
   const pos = toScene(c.x, c.y, 0);
   car.root.position.set(pos.x, 0, pos.z);
-  car.root.visible = !(camMode === 2 && started && cur.phase !== "ready") || true;
   world.setLights(cur.lights);
   world.follow(pos);
   if (cur.ghost) {
