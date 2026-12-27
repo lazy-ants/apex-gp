@@ -394,6 +394,7 @@ function renderWizard() {
   for (const sec of document.querySelectorAll("#menu .step")) sec.hidden = sec.dataset.step !== wiz.step;
   document.querySelectorAll("#menu .steprow").forEach(r => r.classList.toggle("kf", r.closest(".step").dataset.step === wiz.step && +r.dataset.row === wiz.row));
   setStudio(wiz.step === "car");
+  $("rowHint").hidden = document.querySelectorAll(`#menu .step[data-step="${wiz.step}"] .steprow`).length < 2; // only a step with two rows has rows to move between
   if (wiz.step === "track") drawTrackMap(); // its box has a size only now that the step is shown
   const sel = tabs.children[at]; if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest", inline: "center" });
   const last = at === steps.length - 1;
@@ -656,7 +657,7 @@ function studioCamera(dt) {
   car.root.position.set(0, 0, 0); car.root.rotation.y = studioT * 0.45;
   camera.fov = 34; camera.position.set(7.4, 1.8, 4.0); camera.lookAt(0, 0.6, 0);
   const card = $("menu").querySelector(".card"), wide = W > 760, shift = wide ? card.offsetWidth / 2 + 10 : 0; // keep the car out from under the card
-  camera.zoom = wide ? clamp((W - card.offsetWidth - 20) / (0.58 * W), 0.5, 1) : 1; // and small enough for the room that is left
+  camera.zoom = wide ? clamp((W - card.offsetWidth - 20) / Math.max(0.58 * W, 0.9 * H), 0.4, 1) : 1; // and small enough for the room that is left
   camera.setViewOffset(W, H, -shift, 0, W, H);
   camera.updateProjectionMatrix();
 }

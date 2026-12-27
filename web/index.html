@@ -83,7 +83,7 @@
   .step .shot { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 38vh; object-fit: cover; border-radius: 12px; border: 1px solid #2a3142; background: #10141f; }
   .step .shot[hidden] { display: none; }
   #menu.studio { place-items: center start; } #menu.studio .card { width: min(520px, 100%); background: rgba(14, 18, 28, .78); }
-  .steprow { margin: 10px 0; padding: 8px 10px; border-radius: 12px; border: 1px solid transparent; } .steprow.kf { border-color: #556; background: #151b29; }
+  .steprow { margin: 10px 0; padding: 8px 10px; border-radius: 12px; border: 1px solid transparent; } .steprow.kf { border-color: #8b93ad; background: #1a2133; box-shadow: inset 4px 0 0 var(--red); }
   #summary { list-style: none; margin: 4px 0 8px; padding: 0; } #summary li { padding: 8px 0; border-bottom: 1px solid #262d3d; color: #cfd6e6; } #summary b { color: #fff; }
   .wizbar { display: flex; align-items: center; gap: 18px; margin-top: 24px; } .wizbar .hint { flex: 1; color: var(--dim); font-size: 12px; text-align: center; } .wizbar button { margin: 0; }
   .wizbar #stepBack[hidden] { display: block; visibility: hidden; }
@@ -201,7 +201,7 @@
     </section>
     <div class="wizbar">
       <button class="link" id="stepBack" aria-label="Previous step">◀ Back</button>
-      <span class="hint" id="stepHint"><kbd>←</kbd><kbd>→</kbd> change <kbd>Enter</kbd> next <kbd>Esc</kbd> back</span>
+      <span class="hint" id="stepHint"><span id="rowHint" hidden><kbd>↑</kbd><kbd>↓</kbd> row </span><kbd>←</kbd><kbd>→</kbd> change <kbd>Enter</kbd> next <kbd>Esc</kbd> back</span>
       <button class="go" id="go" disabled>Loading…</button>
     </div>
     <button class="link" id="iosBtn" hidden>Play in full screen on iPhone</button>

@@ -107,6 +107,7 @@ const ids = new Set([...script.matchAll(/\$\("([A-Za-z][\w-]*)"\)/g)].map(m => m
 assert.ok(ids.size > 20, "the script looks up elements by id");
 for (const id of ids) assert.ok(html.includes(`id="${id}"`), `index.html has #${id}, which main.js looks up`);
 assert.ok(!/DRS/.test(html), "the page has no DRS control: the coupe has no adjustable wing");
+assert.ok(html.includes('id="rowHint"'), "the hint tells how to move between the rows of a step");
 // A phone must not zoom the game: the viewport is locked and the pinch gestures are cancelled.
 assert.match(html, /name="viewport"[^>]*maximum-scale=1[^>]*user-scalable=no/, "the viewport forbids zooming");
 assert.match(script, /gesturestart/, "the pinch gesture is cancelled");
