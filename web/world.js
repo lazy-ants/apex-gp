@@ -64,7 +64,7 @@ export class World {
     if (!this.tv.gravel) this.buildStands(); // no grandstands in the forest
     this.buildGantry();
     this.buildTrees();
-    if (this.tv.gravel) this.buildUndergrowth();
+    if (this.tv.gravel) { this.buildUndergrowth(); this.buildRoadsidePosts(); }
     this.buildLamps();
     this.buildSky();
     this.timeName = "";
@@ -207,6 +207,52 @@ export class World {
     line.rotation.set(-Math.PI / 2, Math.atan2(this.tan[0].y, this.tan[0].x), 0);
     line.position.copy(toScene(this.pts[0].x, this.pts[0].y, 0.035));
     line.receiveShadow = true; this.scene.add(line);
+  }
+
+  // Yellow and black chevron posts on the outside of every bend and white posts with a red
+  // reflector band along both edges of a gravel stage.
+  buildRoadsidePosts() {
+    const n = this.pts.length, hw = this.tv.halfWidth, kappa = this.tv.kappa, step = this.tv.step;
+    const chevron = canvasTexture(32, 128, (g, w, h) => {
+      g.fillStyle = "#f2b81c"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#16130e";
+      for (let y = -w; y < h + w; y += 32) { g.beginPath(); g.moveTo(0, y + 16); g.lineTo(w, y); g.lineTo(w, y + 16); g.lineTo(0, y + 32); g.fill(); }
+    });
+    const marker = canvasTexture(16, 64, (g, w, h) => {
+      g.fillStyle = "#ecebe4"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#c8261f"; g.fillRect(0, h * 0.25, w, h * 0.22);
+      g.fillStyle = "#16130e"; g.fillRect(0, h * 0.9, w, h * 0.1);
+    });
+    const kinds = [
+      { tex: chevron, w: 0.3, h: 1.5, spots: [] },
+      { tex: marker, w: 0.14, h: 1.1, spots: [] },
+    ];
+    let lastChevron = -99, lastMarker = -99;
+    for (let i = 0; i < n; i++) {
+      const s = i * step;
+      if (Math.abs(kappa[i]) > 0.0035 && s - lastChevron >= 14) {
+        lastChevron = s;
+        kinds[0].spots.push([i, -Math.sign(kappa[i]) * (hw + 1.2)]); // outside of the bend
+      }
+      if (s - lastMarker >= 36) {
+        lastMarker = s;
+        kinds[1].spots.push([i, hw + 0.9], [i, -(hw + 0.9)]);
+      }
+    }
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    for (const k of kinds) {
+      if (!k.spots.length) continue;
+      const geo = new THREE.BoxGeometry(k.w, k.h, k.w);
+      geo.translate(0, k.h / 2, 0);
+      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ map: k.tex, roughness: 0.6 }), k.spots.length);
+      k.spots.forEach(([i, side], j) => {
+        const p = this.edge(i, side, 0);
+        m.compose(p, q.setFromAxisAngle(up, -Math.atan2(this.tan[i].y, this.tan[i].x)), one);
+        mesh.setMatrixAt(j, m);
+      });
+      mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
+      this.scene.add(mesh);
+    }
   }
 
   // Wheel ruts and glossy puddles laid over the gravel as a transparent decal, 60 m of pattern repeated.
@@ -477,11 +523,11 @@ export class World {
     const want = { fern_02: 900, shrub_04: 260, rock_moss_set_01: 40 };
     for (const [name, count] of Object.entries(want)) {
       for (let tries = 0; spots[name].length < count && tries < count * 8; tries++) {
-        const i = (r() * n) | 0, side = r() < 0.5 ? 1 : -1, off = this.tv.halfWidth + 1.8 + Math.pow(r(), 1.2) * (wall - this.tv.halfWidth - 2.6);
+        const i = (r() * n) | 0, side = r() < 0.5 ? 1 : -1, off = this.tv.halfWidth + 3.4 + Math.pow(r(), 1.2) * (wall - this.tv.halfWidth - 4.2); // clear of the road and its edge
         const p = this.pts[i], t = this.tan[i];
         const x = p.x - t.y * off * side, y = p.y + t.x * off * side;
         let ok = true;
-        for (let j = 0; j < n; j += 3) { if (Math.hypot(this.pts[j].x - x, this.pts[j].y - y) < this.tv.halfWidth + 1.2) { ok = false; break; } }
+        for (let j = 0; j < n; j += 3) { if (Math.hypot(this.pts[j].x - x, this.pts[j].y - y) < this.tv.halfWidth + 3) { ok = false; break; } }
         if (ok) spots[name].push([x, -y, 0.7 + r() * 0.7, r()]);
       }
     }
