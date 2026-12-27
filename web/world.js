@@ -2,6 +2,7 @@
 // start gantry, trees, hills and the sky. Everything is built in code.
 import * as THREE from "./vendor/three.min.js";
 import { surface, loadSky, peekSky } from "./assets.js";
+import { scatter } from "./props.js";
 
 // Simulation metres (x east, y north) to scene metres (x east, z south).
 export const toScene = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -63,6 +64,7 @@ export class World {
     if (!this.tv.gravel) this.buildStands(); // no grandstands in the forest
     this.buildGantry();
     this.buildTrees();
+    if (this.tv.gravel) this.buildUndergrowth();
     this.buildLamps();
     this.buildSky();
     this.timeName = "";
@@ -428,6 +430,28 @@ export class World {
       mesh.frustumCulled = false;
       this.scene.add(mesh);
     });
+  }
+
+  // Ferns, shrubs and mossy rocks between the barrier and the trees of a forest stage.
+  buildUndergrowth() {
+    const r = rng(23), n = this.pts.length, wall = this.tv.wall;
+    const spots = { fern_02: [], shrub_04: [], rock_moss_set_01: [] };
+    const want = { fern_02: 900, shrub_04: 260, rock_moss_set_01: 40 };
+    for (const [name, count] of Object.entries(want)) {
+      for (let tries = 0; spots[name].length < count && tries < count * 8; tries++) {
+        const i = (r() * n) | 0, side = r() < 0.5 ? 1 : -1, off = this.tv.halfWidth + 1.8 + Math.pow(r(), 1.2) * (wall - this.tv.halfWidth - 2.6);
+        const p = this.pts[i], t = this.tan[i];
+        const x = p.x - t.y * off * side, y = p.y + t.x * off * side;
+        let ok = true;
+        for (let j = 0; j < n; j += 3) { if (Math.hypot(this.pts[j].x - x, this.pts[j].y - y) < this.tv.halfWidth + 1.2) { ok = false; break; } }
+        if (ok) spots[name].push([x, -y, 0.7 + r() * 0.7, r()]);
+      }
+    }
+    // The models arrive a moment after the scene: a failure leaves the forest without them.
+    const hs = { fern_02: 1.4, shrub_04: 2.2, rock_moss_set_01: 1.6 };
+    for (const name in spots) {
+      scatter(this.scene, name, hs[name], spots[name]).catch(e => console.warn(`prop ${name}:`, e.message));
+    }
   }
 
   // One tree picture, 256 by 384 pixels, see-through around the leaves.

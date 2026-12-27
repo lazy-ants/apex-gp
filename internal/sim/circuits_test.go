@@ -93,6 +93,9 @@ func TestGravelRoadGivesLessGripThanTarmac(t *testing.T) {
 	if tr := (Circuit{ID: "x", HalfWidth: 7, scale: 1, ctrl: circuits[0].ctrl}).Build(); tr.Gravel || tr.Grip != 1 {
 		t.Fatalf("a tarmac circuit must keep full grip, got gravel=%v grip=%.2f", tr.Gravel, tr.Grip)
 	}
+	if g, a := pine.Build(), circuits[3].Build(); g.WallDist()-g.HalfWidth >= a.WallDist()-a.HalfWidth {
+		t.Fatalf("the forest verge (%.1f m) must be narrower than the tarmac run-off (%.1f m)", g.WallDist()-g.HalfWidth, a.WallDist()-a.HalfWidth)
+	}
 	// The same car at the same speed with the same steering: a loose road gives a wider arc.
 	arc := func(grip float64) float64 {
 		car := NewCar(DefaultParams(), Vec{}, 0)

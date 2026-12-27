@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rebuilds web/vendor/three.min.js: three.js reduced to the classes the page uses,
-# plus the HDR loader. Run it after using a new THREE.<Name> in web/*.js, then
+# plus the HDR and glTF loaders. Run it after using a new THREE.<Name> in web/*.js, then
 # run `node scripts/check-vendor.mjs`.
 set -euo pipefail
 VERSION=0.188.0
@@ -14,5 +14,6 @@ names=$(grep -ohE "THREE\.[A-Za-z0-9]+" "$root"/web/*.js | sort -u | sed 's/THRE
 cat > entry.js <<EOF
 export { $names, DataUtils } from "./package/build/three.module.js";
 export { HDRLoader } from "./package/examples/jsm/loaders/HDRLoader.js";
+export { GLTFLoader } from "./package/examples/jsm/loaders/GLTFLoader.js";
 EOF
 npx --yes esbuild@0.25 entry.js --bundle --minify --format=esm --alias:three=./package/build/three.module.js --outfile="$root/web/vendor/three.min.js"

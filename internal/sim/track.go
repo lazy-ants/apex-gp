@@ -21,6 +21,8 @@ const (
 	runOff    = 12.0 // grass between the kerb and the barrier
 	// WallDist is how far from the centre line the barrier stands.
 	wallExtra = kerbWidth + runOff
+	// A forest stage has a narrow verge: the bank stands close to the road.
+	gravelWallExtra = kerbWidth + 4.0
 )
 
 // NewCircuit builds the original fictional circuit, "Apex Park": a long
@@ -126,7 +128,12 @@ func (t *Track) Project(p Vec, hint int) Proj {
 }
 
 // WallDist is the distance of the barrier from the centre line.
-func (t *Track) WallDist() float64 { return t.HalfWidth + wallExtra }
+func (t *Track) WallDist() float64 {
+	if t.Gravel {
+		return t.HalfWidth + gravelWallExtra
+	}
+	return t.HalfWidth + wallExtra
+}
 
 // At returns the point, direction and curvature at a distance along the circuit.
 func (t *Track) At(s float64) (Vec, Vec, float64) {
