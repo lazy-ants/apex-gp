@@ -2,7 +2,7 @@
 // start gantry, trees, hills and the sky. Everything is built in code.
 import * as THREE from "./vendor/three.min.js";
 import { surface, loadSky, peekSky } from "./assets.js";
-import { scatter } from "./props.js";
+import { scatter, PROP_HEIGHTS } from "./props.js";
 
 // Simulation metres (x east, y north) to scene metres (x east, z south).
 export const toScene = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -560,7 +560,7 @@ export class World {
       }
     }
     // The models arrive a moment after the scene: a failure leaves the forest without them.
-    const hs = { fern_02: 1.4, shrub_04: 2.2, rock_moss_set_01: 0.9 };
+    const hs = PROP_HEIGHTS;
     for (const name in spots) {
       scatter(this.scene, name, hs[name], spots[name]).catch(e => console.warn(`prop ${name}:`, e.message));
     }

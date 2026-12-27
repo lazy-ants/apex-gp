@@ -8,6 +8,16 @@ const skyCache = new Map();
 const texCache = new Map();
 const textureLoader = new THREE.TextureLoader();
 
+// Fetches and decodes pictures ahead of time, so that the first scene which uses them does not wait for
+// the network. A picture that fails to load is skipped: the scene asks for it again when it needs it.
+export function preloadImages(urls, onEach = () => {}) {
+  return Promise.all(urls.map(async url => {
+    try { const img = new Image(); img.src = url; await img.decode(); } catch { /* skipped */ }
+    onEach();
+  }));
+}
+export const SURFACE_URLS = ["asphalt", "grass", "gravel-road", "forest-ground", "pine-bark"].flatMap(n => ["diff", "nor_gl", "rough"].map(k => `assets/${n}-${k}.jpg`));
+
 // A repeating surface texture, shared by every scene.
 export function surface(name, { colour = false, repeat = [1, 1] } = {}) {
   const key = name + (colour ? ":c" : "");

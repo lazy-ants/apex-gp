@@ -4,6 +4,10 @@
 import * as THREE from "./vendor/three.min.js";
 import { GLTFLoader } from "./vendor/three.min.js";
 
+// The height in metres each model is scaled to, and a way to fetch them all before the first scene.
+export const PROP_HEIGHTS = { fern_02: 1.4, shrub_04: 2.2, rock_moss_set_01: 0.9 };
+export const preloadProps = () => Promise.all(Object.entries(PROP_HEIGHTS).map(([name, h]) => loadProp(name, h)));
+
 const loader = new GLTFLoader();
 const cache = new Map();
 

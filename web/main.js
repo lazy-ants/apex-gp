@@ -13,7 +13,8 @@ import { simActive } from "./loop.js";
 import { bendIcon } from "./bendicon.js";
 import { fitPoints } from "./trackmap.js";
 import { visibleSteps, firstStep, jump, wizardKey } from "./wizard.js";
-import { loadSky, resetSkies } from "./assets.js";
+import { loadSky, resetSkies, preloadImages, SURFACE_URLS } from "./assets.js";
+import { preloadProps } from "./props.js";
 import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
 
 const $ = id => document.getElementById(id);
@@ -154,17 +155,17 @@ async function boot() {
   // A new visit starts on a random circuit, unless the address asks for one.
   settings.track = circuitList.some(c => c.id === fromHash) ? fromHash : circuitList[Math.floor(Math.random() * circuitList.length)].id;
   newRaceNow();
-  car = new CarModel(settings.livery, settings.car);
+  car = pooledCar(settings.car, settings.livery);
   addHeadlights();
-  ghost = makeGhost();
+  ghost = pooledGhost(settings.car);
   qAuto = settings.quality === "auto"; qLevel = qAuto ? 0 : Math.min(+settings.quality || 0, QUALITY.length - 1);
   post.useFx = QUALITY[qLevel].fx;
   buildScene();
   resize();
   buildMenu();
+  await preloadEverything(p => { $("go").textContent = `Loading ${Math.round(p * 100)}%`; });
   const go_ = $("go"); go_.disabled = false; go_.textContent = "Next ▸"; if (location.hash === "#autopilot") wiz = { step: "start", row: 0 }; renderWizard(); go_.focus({ preventScroll: true });
   requestAnimationFrame(frame);
-  preloadSkies();
 }
 
 // The scene belongs to one circuit, so a new circuit means a new scene. The car,
@@ -172,6 +173,7 @@ async function boot() {
 function buildScene() {
   if (world) {
     world.scene.remove(car.root, ghost.root);
+    for (const r of rivalModels) world.scene.remove(r.root); // the models are kept for the next scene
     world.dispose();
   }
   miniBounds = null;
@@ -184,14 +186,24 @@ function buildScene() {
   applyNight();
 }
 
-// While the player is still in the menu, fetch and prefilter the other skies so
-// that changing the light later is instant and never stalls a race.
-async function preloadSkies() {
-  const skies = [...new Set([settings.time, ...Object.keys(TIMES)].map(n => TIMES[n].skyFrom || n))];
-  for (const name of skies) {
-    await new Promise(r => setTimeout(r, 1200));
-    if (started) return;
-    try { await loadSky(name, renderer); } catch (e) { console.warn("sky preload failed:", e); return; }
+// Everything the menu can switch to is loaded once, before the start screen is usable: the panoramas
+// of every light, the textures and models of the forest, the pictures, and a model of every car (the
+// player's, the ghost's and the rivals'). After that changing the track, the car or the light only moves
+// things around.
+async function preloadEverything(report) {
+  const skies = [...new Set(Object.keys(TIMES).map(n => TIMES[n].skyFrom || n))];
+  const pics = carList.map(c => `assets/previews/car-${c.id}.jpg`);
+  const jobs = [
+    ...skies.map(name => () => loadSky(name, renderer)),
+    () => preloadImages([...SURFACE_URLS, ...pics]),
+    () => preloadProps(),
+    ...carList.flatMap(c => [() => pooledCar(c.id, settings.livery), () => pooledGhost(c.id), ...[0, 1, 2].map(i => () => pooledRival(i, c.id))]),
+  ];
+  let done = 0;
+  for (const job of jobs) {
+    try { await job(); } catch (e) { console.warn("preload:", e); }
+    report(++done / jobs.length);
+    await new Promise(r => setTimeout(r)); // let the page breathe between two jobs
   }
 }
 
@@ -220,9 +232,9 @@ function newRaceNow() {
 let rivalModels = [];
 function syncRivals() {
   if (!world || !cur) return;
-  for (const r of rivalModels) { world.scene.remove(r.root); disposeModel(r.root); }
+  for (const r of rivalModels) world.scene.remove(r.root);
   rivalModels = (cur.rivals || []).map((rv, i) => {
-    const model = new CarModel((i * 3 + 2 + (settings.livery === (i * 3 + 2) % LIVERIES.length ? 1 : 0)) % LIVERIES.length, rv.id);
+    const model = pooledRival(i, rv.id);
     world.scene.add(model.root);
     return model;
   });
@@ -238,15 +250,32 @@ function updateRivals(a, dt) {
   });
 }
 
-function makeGhost() {
-  const g = new CarModel(0, settings.car);
-  const mat = new THREE.MeshBasicMaterial({ color: 0x55e0ff, transparent: true, opacity: 0.32, depthWrite: false });
-  g.root.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
-  g.root.visible = false;
-  return g;
+// Models are built once and reused, so switching cars costs nothing after the start.
+const modelPool = new Map();
+function pooled(key, make) { if (!modelPool.has(key)) modelPool.set(key, make()); return modelPool.get(key); }
+function pooledCar(kind, livery) {
+  const m = pooled(`me:${kind}`, () => new CarModel(livery, kind));
+  if (m.livery !== livery) m.setLivery(livery);
+  return m;
+}
+function pooledRival(slot, kind) {
+  const livery = (slot * 3 + 2 + (settings.livery === (slot * 3 + 2) % LIVERIES.length ? 1 : 0)) % LIVERIES.length;
+  const m = pooled(`rival${slot}:${kind}`, () => new CarModel(livery, kind));
+  if (m.livery !== livery) m.setLivery(livery);
+  return m;
+}
+function pooledGhost(kind) {
+  return pooled(`ghost:${kind}`, () => {
+    const g = new CarModel(0, kind);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x55e0ff, transparent: true, opacity: 0.32, depthWrite: false });
+    g.root.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; o.receiveShadow = false; } });
+    g.root.visible = false;
+    return g;
+  });
 }
 
 function addHeadlights() {
+  if (car.lights && car.lights.length) return; // a model that was used before keeps its lamps
   car.lights = [];
   for (const s of [-1, 1]) {
     const l = new THREE.SpotLight(0xfff2d4, 0, 170, 0.42, 0.55, 1.4);
@@ -413,27 +442,13 @@ function showCarNote() {
   $("carName").textContent = c ? c.name : ""; shotOf("carShot", "car", c && c.id);
   $("carNote").textContent = c ? `${c.blurb} ${c.electric ? "One speed." : c.gears + " gears."}` : "";
 }
-// A new car means new physics and a new body: restart the race with it and swap the model.
-// Frees the GPU buffers of a car model that is being replaced.
-function disposeModel(root) {
-  const seen = new Set();
-  root.traverse(o => {
-    if (o.geometry) o.geometry.dispose();
-    for (const m of [].concat(o.material || [])) {
-      if (seen.has(m)) continue;
-      seen.add(m);
-      for (const k in m) if (m[k] && m[k].isTexture && !m[k].userData.shared) m[k].dispose();
-      m.dispose();
-    }
-  });
-}
+// A new car means new physics and a new body: restart the race with it and swap in its model.
 function swapCar() {
   newRaceNow();
   world.scene.remove(car.root, ghost.root);
-  disposeModel(car.root); disposeModel(ghost.root);
   sound.setCar(settings.car);
-  car = new CarModel(settings.livery, settings.car);
-  ghost = makeGhost();
+  car = pooledCar(settings.car, settings.livery);
+  ghost = pooledGhost(settings.car);
   addHeadlights();
   world.scene.add(car.root, ghost.root);
   applyNight();
