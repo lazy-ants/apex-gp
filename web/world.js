@@ -645,6 +645,8 @@ export class World {
     this.sun.color.setHex(t.sun); this.sun.intensity = t.sunI;
     this.hemi.color.setHex(t.hemiSky); this.hemi.groundColor.setHex(t.hemiGround); this.hemi.intensity = t.hemiI;
     this.scene.fog.color.setHex(t.fog); this.scene.fog.near = t.fogNear || 300; this.scene.fog.far = t.fogFar;
+    // Mist between the trunks of the forest stage: the trees fade into it after a couple of hundred metres.
+    if (this.tv.gravel) { this.scene.fog.near = Math.min(this.scene.fog.near, 8); this.scene.fog.far = Math.min(this.scene.fog.far, t.rain ? 230 : 650); }
     this.groundMat.color.setHex(name === "night" ? 0x1b2218 : this.tv.gravel ? 0x8a8478 : 0x6f7b58);
     this.treeMats.forEach(m => m.color.setHex(name === "night" ? 0x2a4636 : 0xffffff));
     this.lampHeads.material.color.setHex(t.lamps > 0.5 ? 0xffe6b0 : 0x6b6558);
