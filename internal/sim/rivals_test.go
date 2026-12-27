@@ -205,3 +205,63 @@ func TestRivalPaceMakesTheFieldSlowerOrFaster(t *testing.T) {
 		}
 	}
 }
+
+func TestFinalStandingsAreInTheOrderOfTheFinish(t *testing.T) {
+	r := NewRaceOn(circuits[3].Build(), 7, 1)
+	r.AddRivals(Cars()[:3])
+	d := NewDriver(0.9)
+	r.Begin()
+	if len(r.View().Standings) != 0 {
+		t.Fatal("no standings before the race is over")
+	}
+	for i := 0; i < 60*400 && r.Phase() != PhaseFinished; i++ {
+		in := Controls{}
+		if r.Phase() == PhaseRacing {
+			in = d.Drive(r.Track, r.Car)
+		}
+		r.Step(1.0/60, in)
+	}
+	for i := 0; i < 60*60; i++ { // let the others finish
+		r.Step(1.0/60, Controls{})
+	}
+	st := r.View().Standings
+	if len(st) != 4 {
+		t.Fatalf("the whole field is listed, got %d", len(st))
+	}
+	players, prev := 0, 0.0
+	for i, s := range st {
+		if s.Player {
+			players++
+			if i+1 != r.View().Position {
+				t.Errorf("the player is listed %d-th but the HUD says P%d", i+1, r.View().Position)
+			}
+		}
+		if !s.Finished || s.Time <= 0 {
+			t.Fatalf("every car finished a lap by now: %+v", s)
+		}
+		if s.Time < prev {
+			t.Fatalf("the standings must go by finishing time: %.2f after %.2f", s.Time, prev)
+		}
+		prev = s.Time
+	}
+	if players != 1 {
+		t.Fatalf("the player appears %d times", players)
+	}
+	// Right after the player finishes, a car still on the road comes after all that have finished.
+	r2 := NewRaceOn(circuits[3].Build(), 7, 1)
+	r2.AddRivals(Cars()[:1])
+	r2.Rivals[0].Driver.Skill = 0.3 // far too slow to finish in time
+	r2.Begin()
+	d2 := NewDriver(0.9)
+	for i := 0; i < 60*400 && r2.Phase() != PhaseFinished; i++ {
+		in := Controls{}
+		if r2.Phase() == PhaseRacing {
+			in = d2.Drive(r2.Track, r2.Car)
+		}
+		r2.Step(1.0/60, in)
+	}
+	got := r2.View().Standings
+	if len(got) != 2 || !got[0].Player || got[1].Finished || got[1].Time != 0 {
+		t.Fatalf("the player finished first, the slow rival is still racing: %+v", got)
+	}
+}

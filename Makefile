@@ -32,6 +32,7 @@ smoke: web
 	node scripts/a11y-test.mjs
 	node scripts/focus-test.mjs
 	node scripts/motion-test.mjs
+	node scripts/standings-test.mjs
 	node scripts/car-test.mjs
 
 serve: web

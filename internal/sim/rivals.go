@@ -7,11 +7,12 @@ import (
 
 // Rival is a computer-driven car in the race.
 type Rival struct {
-	ID     string // the car it drives, as in the menu
-	Car    *Car
-	Driver *Driver
-	cool   *Driver // drives on after the finish
-	base   float64 // the skill this rival has at the normal pace
+	ID      string // the car it drives, as in the menu
+	Car     *Car
+	Driver  *Driver
+	cool    *Driver // drives on after the finish
+	base    float64 // the skill this rival has at the normal pace
+	finishT float64 // race time at which it crossed the line after the last lap, 0 until it does
 
 	hint  int
 	prevS float64
@@ -72,6 +73,9 @@ func (r *Race) stepRivals(dt float64) {
 		return
 	}
 	t := r.Track
+	if r.phase == PhaseRacing || r.phase == PhaseFinished {
+		r.raceT += dt
+	}
 	for _, v := range r.Rivals {
 		in := Controls{Brake: 1}
 		finished := v.dist >= float64(r.Laps)*t.Length
@@ -100,7 +104,11 @@ func (r *Race) stepRivals(dt float64) {
 			d -= t.Length
 		}
 		v.prevS = pr.S
+		before := v.dist
 		v.dist += d
+		if goal := float64(r.Laps) * t.Length; v.finishT == 0 && v.dist >= goal && v.dist > before {
+			v.finishT = r.raceT - dt*(v.dist-goal)/(v.dist-before) // the moment of crossing, between two steps
+		}
 	}
 	if v := r.resolveContacts(); v > 1 {
 		r.emit("bump", v)
@@ -227,4 +235,44 @@ func (r *Race) SetRivalPace(level int) {
 	for _, v := range r.Rivals {
 		v.Driver.Skill = math.Min(0.97, v.base+shift)
 	}
+}
+
+// Standing is one line of the results.
+type Standing struct {
+	ID       string  `json:"id"`
+	Player   bool    `json:"player"`
+	Finished bool    `json:"finished"`
+	Time     float64 `json:"time"` // race time in seconds, 0 for a car still on its way
+}
+
+// FinalStandings lists the whole field in the order of the finish: the cars that have crossed
+// the line by their times, then the ones still racing by how far they have got. The player is
+// timed by the race clock with penalties, the rivals by the moment they crossed the line.
+func (r *Race) FinalStandings() []Standing {
+	type entry struct {
+		Standing
+		dist float64
+	}
+	all := []entry{{Standing{ID: "player", Player: true, Finished: r.phase == PhaseFinished, Time: r.TotalTime()}, r.dist}}
+	if r.phase != PhaseFinished {
+		all[0].Time = 0
+	}
+	for _, v := range r.Rivals {
+		all = append(all, entry{Standing{ID: v.ID, Finished: v.finishT > 0, Time: v.finishT}, v.dist})
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		a, b := all[i], all[j]
+		switch {
+		case a.Finished && b.Finished:
+			return a.Time < b.Time
+		case a.Finished != b.Finished:
+			return a.Finished
+		}
+		return a.dist > b.dist
+	})
+	out := make([]Standing, len(all))
+	for i, e := range all {
+		out[i] = e.Standing
+	}
+	return out
 }

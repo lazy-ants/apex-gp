@@ -83,6 +83,7 @@ type Race struct {
 	lastDelta   float64
 
 	Rivals    []*Rival // computer-driven cars on the same circuit
+	raceT     float64  // seconds since the lights went out, for timing the rivals
 	finishPos int      // the player's place, fixed when the race ends
 }
 
@@ -370,30 +371,31 @@ type CarView struct {
 
 // View is everything the page draws in one frame.
 type View struct {
-	Phase    Phase       `json:"phase"`
-	Lights   int         `json:"lights"`
-	Car      CarView     `json:"car"`
-	Lap      int         `json:"lap"`
-	Laps     int         `json:"laps"`
-	LapTime  float64     `json:"lapTime"`
-	Last     float64     `json:"last"`
-	Best     float64     `json:"best"`
-	Delta    float64     `json:"delta"`
-	HasDelta bool        `json:"hasDelta"`
-	Sector   int         `json:"sector"`
-	Sectors  []float64   `json:"sectors"`
-	BestSec  []float64   `json:"bestSectors"`
-	Penalty  float64     `json:"penalty"`
-	Total    float64     `json:"total"`
-	Progress float64     `json:"progress"`   // 0..1 around the lap
-	Drift    float64     `json:"drift"`      // points of the slide in progress
-	DriftMul float64     `json:"driftMul"`   // its multiplier
-	DriftSum float64     `json:"driftTotal"` // banked points
-	Ghost    *Pose       `json:"ghost,omitempty"`
-	Rivals   []RivalView `json:"rivals,omitempty"`
-	Position int         `json:"position"` // the player's place, 1 is the lead
-	Field    int         `json:"field"`    // cars in the race
-	Events   []Event     `json:"events,omitempty"`
+	Phase     Phase       `json:"phase"`
+	Lights    int         `json:"lights"`
+	Car       CarView     `json:"car"`
+	Lap       int         `json:"lap"`
+	Laps      int         `json:"laps"`
+	LapTime   float64     `json:"lapTime"`
+	Last      float64     `json:"last"`
+	Best      float64     `json:"best"`
+	Delta     float64     `json:"delta"`
+	HasDelta  bool        `json:"hasDelta"`
+	Sector    int         `json:"sector"`
+	Sectors   []float64   `json:"sectors"`
+	BestSec   []float64   `json:"bestSectors"`
+	Penalty   float64     `json:"penalty"`
+	Total     float64     `json:"total"`
+	Progress  float64     `json:"progress"`   // 0..1 around the lap
+	Drift     float64     `json:"drift"`      // points of the slide in progress
+	DriftMul  float64     `json:"driftMul"`   // its multiplier
+	DriftSum  float64     `json:"driftTotal"` // banked points
+	Ghost     *Pose       `json:"ghost,omitempty"`
+	Rivals    []RivalView `json:"rivals,omitempty"`
+	Position  int         `json:"position"`            // the player's place, 1 is the lead
+	Field     int         `json:"field"`               // cars in the race
+	Standings []Standing  `json:"standings,omitempty"` // the whole field, once the player has finished
+	Events    []Event     `json:"events,omitempty"`
 }
 
 // View returns the state for drawing and clears the events.
@@ -427,6 +429,9 @@ func (r *Race) View() View {
 		}
 	}
 	v.Rivals, v.Position, v.Field = r.rivalViews(), r.place(), len(r.Rivals)+1
+	if r.phase == PhaseFinished && len(r.Rivals) > 0 {
+		v.Standings = r.FinalStandings()
+	}
 	return v
 }
 

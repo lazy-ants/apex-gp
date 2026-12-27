@@ -8,6 +8,7 @@ import { Post } from "./post.js";
 import { Drops } from "./drops.js";
 import { focusTarget, tabWithin, ANY } from "./focus.js";
 import { motionScale } from "./motion.js";
+import { standingsRows } from "./standings.js";
 import { loadSky, resetSkies } from "./assets.js";
 import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
 
@@ -615,7 +616,8 @@ function finish() {
       const best = Math.abs(t - cur.best) < 1e-9;
       rows += `<tr><td>Lap ${i + 1}</td><td class="${best ? "bestlap" : ""}">${fmt(t)}</td></tr>`;
     });
-    $("resultBody").innerHTML = `<table><tr><th>Lap</th><th>Time</th></tr>${rows}${cur.penalty ? `<tr><td>Jump start</td><td>+${cur.penalty.toFixed(0)}.000</td></tr>` : ""}<tr><td><b>Race</b></td><td><b>${fmt(total)}</b></td></tr></table>${cur.field > 1 ? `<p>You finished <b>P${cur.position}</b> of ${cur.field}</p>` : ""}<p>Best lap <b style="color:#c58bff">${fmt(cur.best)}</b></p>${topLapsHtml()}`;
+    $("resultBody").innerHTML = `<table><tr><th>Lap</th><th>Time</th></tr>${rows}${cur.penalty ? `<tr><td>Jump start</td><td>+${cur.penalty.toFixed(0)}.000</td></tr>` : ""}<tr><td><b>Race</b></td><td><b>${fmt(total)}</b></td></tr></table>${cur.field > 1 ? `<p>You finished <b>P${cur.position}</b> of ${cur.field}</p><div id="standings"></div>` : ""}<p>Best lap <b style="color:#c58bff">${fmt(cur.best)}</b></p>${topLapsHtml()}`;
+    standingsShown = "";
     $("results").hidden = false;
   }, 1800);
 }
@@ -660,6 +662,18 @@ function updateNote(v) {
   $("noteArrow").textContent = b.dir === "left" ? "↰" : "↱";
   $("noteNum").textContent = b.severity;
   $("noteDist").textContent = b.distance < 15 ? "" : `${Math.round(b.distance / 10) * 10} m`;
+}
+// The table of the whole field in the results, refreshed while cars are still crossing the line.
+let standingsShown = "";
+function renderStandings(v) {
+  const host = $("resultBody").querySelector("#standings"); // made with the results, only when there are rivals
+  if (!host || !v.standings) return;
+  const key = JSON.stringify(v.standings);
+  if (key === standingsShown) return;
+  standingsShown = key;
+  const names = Object.fromEntries(carList.map(c => [c.id, c.name]));
+  host.innerHTML = `<table class="standings">${standingsRows(v.standings, names, fmt).map(r =>
+    `<tr${r.player ? ' class="you"' : ""}><td>${r.place}</td><td>${r.name}</td><td>${r.time}</td><td>${r.gap}</td></tr>`).join("")}</table>`;
 }
 function updateHud(v) {
   updateNote(v);
@@ -765,6 +779,7 @@ function frame(now) {
   }
   watchFrameRate(now, active);
   if (started && !paused) { updateHud(cur); speedLines(c, now / 1000); }
+  if (!$("results").hidden) renderStandings(cur);
   sound.update(c, active && cur.phase !== "ready");
 }
 // Steps the quality down when the machine cannot hold the frame rate. It looks at a
