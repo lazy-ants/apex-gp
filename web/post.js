@@ -38,15 +38,20 @@ void main() {
   // Speed blur: samples along the line to the vanishing point, stronger at the edges.
   vec3 col = vec3(0.0);
   float amount = blur * smoothstep(0.12, 0.8, r);
-  const int N = 8;
-  for (int i = 0; i < N; i++) {
-    float t = float(i) / float(N - 1);
-    vec2 uv = vUv - d * amount * t;
-    // Colour fringing grows towards the corners.
-    vec2 ca = d * 0.004 * r;
-    col += vec3(texture2D(scene, uv + ca).r, texture2D(scene, uv).g, texture2D(scene, uv - ca).b);
+  // Colour fringing grows towards the corners.
+  vec2 ca = d * 0.004 * r;
+  if (amount < 0.0004) {
+    // No speed blur (standing still, the menu, slow driving): one tap instead of eight, the same picture.
+    col = vec3(texture2D(scene, vUv + ca).r, texture2D(scene, vUv).g, texture2D(scene, vUv - ca).b);
+  } else {
+    const int N = 8;
+    for (int i = 0; i < N; i++) {
+      float t = float(i) / float(N - 1);
+      vec2 uv = vUv - d * amount * t;
+      col += vec3(texture2D(scene, uv + ca).r, texture2D(scene, uv).g, texture2D(scene, uv - ca).b);
+    }
+    col /= float(N);
   }
-  col /= float(N);
   // Depth of field: the car stays sharp and everything away from it melts into a soft blur.
   // A golden-angle spiral of samples gives round, even bokeh.
   if (dof > 0.001) {

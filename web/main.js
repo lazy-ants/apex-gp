@@ -94,7 +94,7 @@ let W = 0, H = 0;
 // Quality levels. "Auto" starts at the top and steps down when the frame rate
 // cannot keep up, so a slow machine settles on something smooth instead of stuttering.
 const QUALITY = [
-  { name: "High", ratio: 2, fx: true, shadow: 2048 },
+  { name: "High", ratio: 1.5, fx: true, shadow: 2048 }, // 1.5 is as sharp as it needs to be: 2 costs almost twice the pixels
   { name: "Medium", ratio: 1.25, fx: false, shadow: 1024 },
   { name: "Low", ratio: 1, fx: false, shadow: 1024 },
 ];
@@ -295,11 +295,16 @@ function chips(host, items, selected, onPick) {
 // Track and car can be changed from the start screen and from the pause screen, by mouse or
 // with the arrow keys. During a race the change starts the race again.
 let choicesChanged = false;
+// A new circuit means a new scene, which costs a moment: while the player runs through the tracks it is built
+// once, for the one they stop on. Starting or resuming a race builds it first if it is still due.
+let sceneTimer = 0;
+function scheduleScene() { clearTimeout(sceneTimer); sceneTimer = setTimeout(flushScene, 250); }
+function flushScene() { if (sceneTimer) { clearTimeout(sceneTimer); sceneTimer = 0; buildScene(); } }
 const isGravel = id => !!(circuitList.find(c => c.id === id) || {}).gravel;
 function chooseTrack(v) {
   if (v === settings.track) return;
   settings.track = v;
-  newRaceNow(); buildScene(); showTrackNote();
+  newRaceNow(); scheduleScene(); showTrackNote();
   if (started) choicesChanged = true; // the race starts again when the pause screen is closed
   refreshChoices();
 }
@@ -453,6 +458,7 @@ function showTrackNote() {
 function applyNight() { for (const l of car.lights) l.intensity = world.nightMode ? 1800 : 0; }
 
 function startRace() {
+  flushScene();
   setStudio(false);
   sound.start();
   if (touchUI) { lockLandscape(); if (canFull && !isFull()) toggleFull(); }
@@ -462,6 +468,7 @@ function startRace() {
 }
 function restart() {
   if (!started) return;
+  flushScene();
   clearTimeout(finishTimer); // a results panel still on its way must not cover the new race
   $("laptime").classList.remove("bad"); $("msg").classList.remove("show"); shake = 0; prevThrottle = 0;
   $("results").hidden = true; $("pause").hidden = true;
@@ -804,6 +811,7 @@ function drawMinimap(c, g, others = []) {
   mctx.fillStyle = "#e10600"; mctx.strokeStyle = "#fff"; mctx.lineWidth = 3;
   mctx.beginPath(); mctx.moveTo(11, 0); mctx.lineTo(-8, 8); mctx.lineTo(-8, -8); mctx.closePath(); mctx.fill(); mctx.stroke(); mctx.restore();
 }
+let menuTick = 0; // on the start screen the picture behind the card is drawn every other frame
 let lastHud = "", noteIcon = "";
 // The next bend, as a pace note: an arrow, a severity (1 is a hairpin) and the distance.
 function updateNote(v) {
@@ -923,7 +931,8 @@ function frame(now) {
   dofNow += ((cinematic ? 0.011 : 0.0016) - dofNow) * (1 - Math.exp(-dt * 3));
   focusPoint.set(pos.x, 0.7, pos.z).project(camera);
   fx.rain.update(camera.position, now / 1000, !!world.rainOn, world.nightMode);
-  post.render(studioOn ? studio : world.scene, camera, { speed: c.speed * motion.speedBlur, time: now / 1000, dof: post.useFx && !studioOn ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
+  menuTick ^= 1; // the hint of depth of field while racing is not worth sixteen more taps per pixel, so it is off below 0.004
+  if (started || paused || menuTick) post.render(studioOn ? studio : world.scene, camera, { speed: c.speed * motion.speedBlur, time: now / 1000, dof: post.useFx && !studioOn && dofNow > 0.004 ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
   if (post.useFx) {
     lensDrops.step(Math.min(dt, 0.1), !!world.rainOn && !paused, c.speed);
     lensDrops.draw(dropsCtx, $("drops").width, $("drops").height);
