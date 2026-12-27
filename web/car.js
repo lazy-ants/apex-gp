@@ -458,9 +458,7 @@ export class CarModel {
     this.body = new THREE.Group();   // pitches and rolls on its springs
     this.root.add(this.body);
     this.shell = new THREE.Group();  // everything seen from outside
-    this.cockpit = new THREE.Group(); // what the driver sees: dashboard and wheel
-    this.cockpit.visible = false;
-    this.body.add(this.shell, this.cockpit);
+    this.body.add(this.shell);
     this.shell.scale.set(k.sx, k.sy, k.sz);
     this.wing = new THREE.Group();
     this.shell.add(this.wing);
@@ -476,7 +474,6 @@ export class CarModel {
     this.wheels = [];
     if (k.body === "rearEngine") this.buildRearEngine(); else if (k.body === "saloon") this.buildSaloon(SALOONS[k.shape]); else this.build();
     if (k.rally) this.buildRally();
-    this.buildCockpit();
     this.buildWheels();
     this.setLivery(livery);
   }
@@ -928,20 +925,6 @@ export class CarModel {
     st.meshes(mats, this.stripes);
   }
 
-  // The inside, for the driver's-eye camera: dashboard and a steering wheel.
-  buildCockpit() {
-    this.mesh(new THREE.BoxGeometry(0.5, 0.1, 1.2), this.dash, 0.62, 0.76, 0, this.cockpit);
-    const column = new THREE.Group();           // sets the angle of the wheel
-    column.position.set(0.66, 0.9, -0.34);
-    column.rotation.z = 0.5;
-    this.cockpit.add(column);
-    this.steering = new THREE.Group();          // turns with the steering
-    this.steering.rotation.y = Math.PI / 2;
-    column.add(this.steering);
-    this.mesh(new THREE.TorusGeometry(0.14, 0.016, 10, 30), this.dash, 0, 0, 0, this.steering).castShadow = false;
-    this.mesh(new THREE.BoxGeometry(0.22, 0.016, 0.016), this.dash, 0, 0, 0, this.steering).castShadow = false;
-  }
-
   buildWheels() {
     for (const [spec, steer] of [[this.front, true], [this.rear, false]]) {
       for (const s of [-1, 1]) this.wheel(spec, s, steer);
@@ -1002,14 +985,6 @@ export class CarModel {
     this.root.add(this.shadow);
   }
 
-  // The driver's-eye camera sits inside the car: show only the dashboard and wheel, so
-  // pillars, mirrors and the roof do not fill the screen.
-  setCockpit(on) {
-    this.shell.visible = !on; this.cockpit.visible = on;
-    for (const w of this.wheels) w.group.visible = !on;
-    if (this.shadow) this.shadow.visible = !on;
-  }
-
   setLivery(i) {
     const l = LIVERIES[((i % LIVERIES.length) + LIVERIES.length) % LIVERIES.length];
     this.paint.color.setHex(l.body); this.accent.color.setHex(l.accent);
@@ -1028,7 +1003,6 @@ export class CarModel {
       w.spin.rotation.z -= (c.vx / w.r) * dt;
       w.group.rotation.y = w.steers ? c.delta : 0;
     }
-    this.steering.rotation.z = -c.delta * 7;
     if (!this.shadow) this.addShadow();
     // The lamps burn brighter when the headlights are on (the game switches them for the night).
     this.headLamp.emissiveIntensity = this.lights && this.lights[0] && this.lights[0].intensity > 0 ? 2.8 : 0.9;

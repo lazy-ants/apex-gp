@@ -18,8 +18,8 @@ for (const kind of Object.keys(CAR_KINDS)) {
   const car = new CarModel(0, kind);
   assert.equal(car.kindId, kind);
   assert.equal(car.wheels.length, 4, `${kind}: four wheels`);
-  for (const field of ["flame", "stripes", "wing", "steering", "shell", "cockpit"]) assert.ok(car[field], `${kind}: has ${field}`);
-  assert.ok(meshesOf(car.cockpit).length >= 3, `${kind}: the driver's view has a dashboard and a wheel`);
+  for (const field of ["flame", "stripes", "wing", "shell"]) assert.ok(car[field], `${kind}: has ${field}`);
+  assert.ok(!car.cockpit && !car.setCockpit, `${kind}: there is no driver's-eye view any more`);
   assert.equal(car.wing.visible, CAR_KINDS[kind].wing, `${kind}: wing`);
   for (const m of meshesOf(car.root)) {
     for (const name of ["position", "normal"]) {
@@ -137,9 +137,6 @@ for (const [kind, want] of Object.entries(BODIES)) {
   car.lights = [{ intensity: 1800 }];
   car.update(view, 0.016);
   assert.ok(car.headLamp.emissiveIntensity > day * 2, tag + "the head lamps burn brighter at night");
-  car.setCockpit(true);
-  assert.ok(!car.shell.visible && car.cockpit.visible && !car.shadow.visible, tag + "the driver's view hides the shell");
-  assert.ok(new THREE.Vector3(0.12, 1.06, -0.34).y < box.max.y - 0.15, tag + "the driver's eye is under the roof");
 }
 
 // The two electric cars are different bodies, not one body twice.
