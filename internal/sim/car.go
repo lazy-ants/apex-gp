@@ -15,6 +15,7 @@ type Params struct {
 	YawDamp      float64   // N m s, stands in for what a bicycle model leaves out
 	BrakeDecel   float64   // m/s^2 a driver can plan braking zones with
 	PlanGrip     float64   // the share of Mu a driver can count on in a corner (0 means all of it)
+	LooseGrip    float64   // 0..1: the share of a loose road's grip loss that this car's tyres and suspension avoid
 	AWD          float64   // share of the drive sent to the front axle: 0 is rear-wheel drive
 	Electric     bool      // one speed, no gearbox: the page shows a drive mode and plays a motor, not an engine
 	ReverseSpeed float64   // m/s, top speed in reverse
@@ -216,7 +217,7 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	}
 	extraDrag := 0.0
 	if surf != OnGrass && c.RoadGrip > 0 {
-		grip *= c.RoadGrip
+		grip *= 1 - (1-c.RoadGrip)*(1-c.P.LooseGrip)
 	}
 	switch surf {
 	case OnKerb:

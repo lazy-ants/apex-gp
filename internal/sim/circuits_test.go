@@ -110,3 +110,22 @@ func TestGravelRoadGivesLessGripThanTarmac(t *testing.T) {
 		t.Fatalf("on gravel the car should turn in less: lateral %.2f m vs %.2f m on tarmac", loose, firm)
 	}
 }
+
+func TestTheRallyCarKeepsMoreGripOnGravelThanTheRoadCars(t *testing.T) {
+	// The same corner on the gravel stage: the rally car turns in more than a road car does,
+	// and on tarmac it has no such advantage.
+	arc := func(p Params, grip float64) float64 {
+		car := NewCar(p, Vec{}, 0)
+		car.RoadGrip = grip
+		car.Vx = 40
+		for i := 0; i < 480; i++ {
+			car.Step(1.0/240, Controls{Steer: 0.5, Throttle: 0.2}, OnTrack)
+		}
+		return math.Abs(car.Pos.Y)
+	}
+	rally, road := RallyParams(), RearEngineParams()
+	gain := func(p Params) float64 { return arc(p, GravelGrip) / arc(p, 1) } // how much of its tarmac turn-in survives
+	if g, r := gain(rally), gain(road); g <= r {
+		t.Fatalf("on gravel the rally car should keep more of its turn-in (%.2f) than the rear-engine sport (%.2f)", g, r)
+	}
+}

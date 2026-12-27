@@ -105,6 +105,7 @@ async function boot() {
   const fromHash = new URLSearchParams(location.search).get("track");
   // A new visit starts on a random circuit, unless the address asks for one.
   settings.track = circuitList.some(c => c.id === fromHash) ? fromHash : circuitList[Math.floor(Math.random() * circuitList.length)].id;
+  if (isGravel(settings.track)) { settings.car = "rally"; sound.setCar("rally"); } // the forest stage starts with the car made for it
   newRaceNow();
   car = new CarModel(settings.livery, settings.car);
   addHeadlights();
@@ -221,9 +222,12 @@ function chips(host, items, selected, onPick) {
 // Track and car can be changed from the start screen and from the pause screen, by mouse or
 // with the arrow keys. During a race the change starts the race again.
 let choicesChanged = false;
+const isGravel = id => !!(circuitList.find(c => c.id === id) || {}).gravel;
 function chooseTrack(v) {
   if (v === settings.track) return;
-  settings.track = v; newRaceNow(); buildScene(); showTrackNote();
+  settings.track = v;
+  if (isGravel(v) && settings.car !== "rally") { settings.car = "rally"; store.set("apex-gp-car", "rally"); swapCar(); } // a gravel stage asks for the rally car
+  newRaceNow(); buildScene(); showTrackNote();
   if (started) choicesChanged = true; // the race starts again when the pause screen is closed
   refreshChoices();
 }

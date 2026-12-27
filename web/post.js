@@ -28,7 +28,7 @@ void main() {
 const FINAL = `
 varying vec2 vUv;
 uniform sampler2D scene, bloom0, bloom1, bloom2, bloom3;
-uniform float exposure, bloomAmount, blur, time, grain, aspect, dof, focusR;
+uniform float grade, exposure, bloomAmount, blur, time, grain, aspect, dof, focusR;
 uniform vec2 focus;
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -69,6 +69,13 @@ void main() {
   col += b * bloomAmount;
   col *= exposure;
   col = aces(col);
+  // Colour grade: richer colour (muted tones gain the most), cool shadows against warm highlights
+  // and a gentle S-curve for contrast, so the picture is not flat and grey.
+  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  float chroma = max(max(col.r, col.g), col.b) - min(min(col.r, col.g), col.b);
+  col = mix(vec3(luma), col, 1.0 + grade * (0.55 + 0.9 * (1.0 - smoothstep(0.0, 0.5, chroma))));
+  col *= mix(vec3(0.96, 1.0, 1.05), vec3(1.07, 1.0, 0.9), smoothstep(0.1, 0.75, luma)) * grade + (1.0 - grade);
+  col = mix(col, col * col * (3.0 - 2.0 * col), 0.45 * grade);
   // Vignette and grain are applied after tone mapping, as a lens and film would.
   col *= 1.0 - 0.38 * smoothstep(0.45, 1.05, r);
   col += (hash(vUv * 1000.0 + time) - 0.5) * grain;
@@ -93,7 +100,7 @@ export class Post {
       this.blurMat = mat(BLUR, { tex: { value: null }, dir: { value: new THREE.Vector2() } });
       this.final = mat(FINAL, {
         scene: { value: null }, bloom0: { value: null }, bloom1: { value: null }, bloom2: { value: null }, bloom3: { value: null },
-        exposure: { value: 1 }, bloomAmount: { value: this.bloomAmount }, blur: { value: 0 }, time: { value: 0 }, grain: { value: 0.016 }, aspect: { value: 1 }, dof: { value: 0 }, focusR: { value: 0.18 }, focus: { value: new THREE.Vector2(0.5, 0.5) },
+        grade: { value: 0.65 }, exposure: { value: 1 }, bloomAmount: { value: this.bloomAmount }, blur: { value: 0 }, time: { value: 0 }, grain: { value: 0.016 }, aspect: { value: 1 }, dof: { value: 0 }, focusR: { value: 0.18 }, focus: { value: new THREE.Vector2(0.5, 0.5) },
       });
       this.enabled = renderer.capabilities.isWebGL2 !== false;
     } catch (e) {

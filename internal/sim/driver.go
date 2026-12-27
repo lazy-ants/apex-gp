@@ -77,7 +77,7 @@ func (d *Driver) speedPlan(tr *Track, p Params, wear, wet float64) []float64 {
 	n := len(tr.Pts)
 	road := 1.0
 	if tr.Grip > 0 {
-		road = tr.Grip
+		road = 1 - (1-tr.Grip)*(1-p.LooseGrip)
 	}
 	grip := p.Mu * (1 - 0.25*wear) * (1 - WetGripLoss*wet) * road * d.Skill
 	p.BrakeDecel *= (1 - WetGripLoss*wet) * road // the braking zones start earlier in the wet

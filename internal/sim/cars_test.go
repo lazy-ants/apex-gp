@@ -11,8 +11,8 @@ func allCars() []CarSpec { return append(Cars(), OtherCars()...) }
 func TestEveryCarHasADistinctCharacter(t *testing.T) {
 	cars := allCars()
 	menu := Cars()
-	if len(menu) != 3 || menu[0].ID != "rear" || menu[1].ID != "ev" || menu[2].ID != "evgt" {
-		t.Fatalf("the menu offers the rear-engine sport and the two electric cars, got %v", menu)
+	if len(menu) != 4 || menu[0].ID != "rear" || menu[1].ID != "ev" || menu[2].ID != "evgt" || menu[3].ID != "rally" {
+		t.Fatalf("the menu offers the rear-engine sport, the two electric cars and the rally car, got %v", menu)
 	}
 	seen := map[string]bool{}
 	for _, c := range cars {
@@ -38,6 +38,7 @@ func TestEveryCarAccelerationAndTopSpeedAreBelievable(t *testing.T) {
 		"ev":     {1.9, 3.0, 290, 325},
 		"evgt":   {2.4, 3.8, 240, 275},
 		"super":  {2.2, 3.4, 320, 365},
+		"rally":  {2.6, 4.6, 205, 235},
 	}
 	for _, spec := range allCars() {
 		w := want[spec.ID]
