@@ -35,6 +35,8 @@ jobs:
         run: node scripts/a11y-test.mjs
       - name: Dialog focus test
         run: node scripts/focus-test.mjs
+      - name: Reduced motion test
+        run: node scripts/motion-test.mjs
       - name: The car bodies build and hold together
         run: node scripts/car-test.mjs
       - name: The page scripts parse

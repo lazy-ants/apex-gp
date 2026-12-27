@@ -7,6 +7,7 @@ import { Sound } from "./sound.js";
 import { Post } from "./post.js";
 import { Drops } from "./drops.js";
 import { focusTarget } from "./focus.js";
+import { motionScale } from "./motion.js";
 import { loadSky, resetSkies } from "./assets.js";
 import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
 
@@ -19,6 +20,9 @@ const store = {
 const storage = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) };
 const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
 const touchUI = matchMedia("(pointer: coarse)").matches;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let motion = motionScale(reduceMotion.matches);
+reduceMotion.addEventListener("change", () => { motion = motionScale(reduceMotion.matches); });
 const portrait = matchMedia("(pointer: coarse) and (orientation: portrait)");
 const fmt = t => (t > 0 ? fmtTime(t) : "--");
 let hadRecord = false;
@@ -508,7 +512,7 @@ function updateCamera(dt, c, alpha) {
     if (far) fov -= 6;
   }
   shake = Math.max(shake - dt * 4, 0);
-  const sh = shake * 0.35 + speedK * 0.012 + (c.surface === 1 ? 0.05 : c.surface === 2 ? 0.12 : 0) * Math.min(c.speed / 40, 1);
+  const sh = (shake * 0.35 + speedK * 0.012 + (c.surface === 1 ? 0.05 : c.surface === 2 ? 0.12 : 0) * Math.min(c.speed / 40, 1)) * motion.shake;
   camera.position.x += (Math.random() - 0.5) * sh; camera.position.y += (Math.random() - 0.5) * sh * 0.6; camera.position.z += (Math.random() - 0.5) * sh;
   camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 6));
   camera.updateProjectionMatrix();
@@ -688,7 +692,7 @@ const linesCtx = $("lines").getContext("2d");
 function speedLines(c, t) {
   const w = $("lines").width, h = $("lines").height;
   linesCtx.clearRect(0, 0, w, h);
-  const k = clamp((c.speed - 55) / 40, 0, 1);
+  const k = clamp((c.speed - 55) / 40, 0, 1) * motion.speedLines;
   if (k <= 0.02) return;
   linesCtx.lineWidth = 2; linesCtx.strokeStyle = `rgba(255,255,255,${0.16 * k})`;
   const cx = w / 2, cy = h * 0.52, R = Math.hypot(w, h) / 2;
@@ -746,7 +750,7 @@ function frame(now) {
   fx.motes.visible = post.useFx && !world.rainOn; // the rain fills the air instead
   fx.rain.update(camera.position, now / 1000, !!world.rainOn, world.nightMode);
   fx.motes.update(camera.position, Math.min(dt, 0.1), now / 1000, world.nightMode);
-  post.render(world.scene, camera, { speed: c.speed, time: now / 1000, dof: post.useFx ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
+  post.render(world.scene, camera, { speed: c.speed * motion.speedBlur, time: now / 1000, dof: post.useFx ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
   if (post.useFx) {
     lensDrops.step(Math.min(dt, 0.1), !!world.rainOn && !paused, c.speed);
     lensDrops.draw(dropsCtx, $("drops").width, $("drops").height);
