@@ -207,3 +207,35 @@ func TestAWetRoadIsSlowerToStopAndTheDriverAllowsForIt(t *testing.T) {
 		}
 	}
 }
+
+// Holding the throttle must not stop the car turning: with the wheel at full lock and the speed held by
+// the throttle, every car in the menu reaches about a g of cornering, at every speed from a crawl to the top.
+func TestFullLockWithTheThrottleDownStillTurnsTheCar(t *testing.T) {
+	for _, spec := range Cars() {
+		for _, v0 := range []float64{10, 20, 30, 45, 60} {
+			c := NewCar(spec.Params, Vec{}, 0)
+			c.Vx = v0
+			var ay float64
+			for i := 0; i < 240*4; i++ {
+				thr := math.Min(1, math.Max(0, (v0-c.Vx)/3+0.1))
+				c.Step(1.0/240, Controls{Steer: 1, Throttle: thr}, OnTrack)
+				if a := math.Abs(c.Yaw) * c.Speed(); i > 240 && a > ay {
+					ay = a
+				}
+			}
+			if ay < 8.5 {
+				t.Errorf("%s at %.0f m/s: full lock with the throttle down gives only %.1f m/s² of cornering", spec.ID, v0, ay)
+			}
+		}
+	}
+	// From a standstill, with the throttle flat, the car must swing round, not plough straight on.
+	for _, spec := range Cars() {
+		c := NewCar(spec.Params, Vec{}, 0)
+		for i := 0; i < 240*2; i++ {
+			c.Step(1.0/240, Controls{Steer: 1, Throttle: 1}, OnTrack)
+		}
+		if c.Heading < 0.35 {
+			t.Errorf("%s: two seconds of full throttle and full lock from rest turned the car by only %.0f°", spec.ID, c.Heading*180/math.Pi)
+		}
+	}
+}

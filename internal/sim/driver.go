@@ -12,9 +12,68 @@ type Driver struct {
 	Lane  float64 // metres to the left of the line it follows, so that a field does not drive in single file
 	hint  int
 
+	// Others are the cars the driver can see, set by the race before every step. With them it
+	// overtakes a slower car instead of following it through the bend, and never drives into one.
+	Others  []Obstacle
+	Dt      float64 // the step of the race, for easing the lane
+	laneNow float64 // the lane it is steering for at the moment, eased towards the wanted one
+	passing float64 // the side it passes on, 1 left, -1 right, 0 when nobody is in the way
+
 	plan     []float64 // target speed at every point of the circuit
 	planFor  *Track
 	planWear float64
+}
+
+// Obstacle is another car on the road, as one driver sees it.
+type Obstacle struct {
+	Ds    float64 // metres ahead along the road, negative when it is behind
+	Lat   float64 // metres left of the centre line
+	Speed float64 // m/s
+}
+
+// overtake works out the lane to steer for and the speed not to exceed. A car ahead that is in the way
+// (it would be hit if this driver kept its own lane) is passed on the side with more room, and the
+// side is kept until the car is well behind; meanwhile the speed never goes much above the speed of a
+// car right ahead on the same line, so a pass that cannot be made yet turns into following.
+func (d *Driver) overtake(tr *Track, pr Proj, v float64) (lane, limit float64) {
+	lane, limit = d.Lane, math.Inf(1)
+	horizon := 14 + 1.5*v
+	room := tr.HalfWidth - 1.5
+	var block *Obstacle
+	for i := range d.Others {
+		o := &d.Others[i]
+		if o.Ds < -carLength-2 || o.Ds > horizon {
+			continue
+		}
+		if o.Ds > 0 && o.Speed > v+3 {
+			continue // pulling away: nothing to pass
+		}
+		if math.Abs(o.Lat-d.Lane) < carWidth+0.8 && (block == nil || o.Ds < block.Ds) {
+			block = o
+		}
+		// Right ahead on my present line: do not run into it, whatever the plan for the lane.
+		if o.Ds > 0 && math.Abs(o.Lat-pr.Lateral) < carWidth+0.5 {
+			gap := math.Max(o.Ds-carLength, 0)
+			limit = math.Min(limit, o.Speed+0.8+0.35*gap)
+		}
+	}
+	if block == nil {
+		d.passing = 0
+		return lane, limit
+	}
+	if d.passing == 0 {
+		d.passing = 1
+		if room-block.Lat < room+block.Lat || (block.Lat == 0 && pr.Lateral < 0) { // more room on the right
+			d.passing = -1
+		}
+	}
+	lane = block.Lat + d.passing*(carWidth+1.0)
+	if math.Abs(lane) > room { // that side is too narrow: take the other one
+		d.passing = -d.passing
+		lane = block.Lat + d.passing*(carWidth+1.0)
+	}
+	lane = clamp(lane, -room, room)
+	return lane, limit
 }
 
 // rollOutDecel is how fast a capped driver lowers its speed limit, m/s per second.
@@ -43,7 +102,13 @@ func (d *Driver) Drive(tr *Track, c *Car) Controls {
 	look := 9 + 0.32*v
 	tgt, tan, kappa := tr.At(pr.S + look)
 	_, _, kFar := tr.At(pr.S + 2.5*look)
-	offset := clamp((kappa+kFar)*1400, -4.5, 4.5) + d.Lane*clamp(1-math.Abs(kappa+kFar)*600, 0, 1) // the lane is dropped in the bends
+	lane, limit := d.overtake(tr, pr, v)
+	dt := d.Dt
+	if dt <= 0 {
+		dt = 1.0 / 60
+	}
+	d.laneNow = moveToward(d.laneNow, lane, 3.2*dt)                                                   // a lane change takes a second or so, not a jump
+	offset := clamp((kappa+kFar)*1400, -4.5, 4.5) + d.laneNow*clamp(1-math.Abs(kappa+kFar)*600, 0, 1) // the lane is dropped in the bends
 	tgt = tgt.Add(tan.Left().Scale(offset))
 	fwd := fromAngle(c.Heading)
 	to := tgt.Sub(c.Pos)
@@ -61,6 +126,7 @@ func (d *Driver) Drive(tr *Track, c *Car) Controls {
 	if d.Cap > 0 {
 		target = math.Min(target, d.Cap)
 	}
+	target = math.Min(target, limit)
 	var thr, brk float64
 	switch {
 	case v > target+0.5:

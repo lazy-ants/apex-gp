@@ -265,3 +265,78 @@ func TestFinalStandingsAreInTheOrderOfTheFinish(t *testing.T) {
 		t.Fatalf("the player finished first, the slow rival is still racing: %+v", got)
 	}
 }
+
+// placeBehind puts a rival on the road the given number of metres behind the player, on the player's line and at
+// the player's speed.
+func placeBehind(r *Race, v *Rival, metres float64) {
+	pr := r.Track.Project(r.Car.Pos, -1)
+	s := pr.S - metres
+	pt, tan, _ := r.Track.At(s)
+	v.Car.Pos = pt.Add(tan.Left().Scale(r.Car.Lateral))
+	v.Car.Heading = math.Atan2(tan.Y, tan.X)
+	v.Car.Vx, v.Car.Vy, v.Car.Yaw = r.Car.Vx, 0, 0
+	v.dist = r.dist - metres
+	v.prevS = s
+	v.hint = -1
+	v.Driver.hint = -1
+	v.Driver.Lane = 0
+	v.Driver.laneNow = 0
+}
+
+func TestARivalOvertakesASlowerCarInsteadOfFollowingIt(t *testing.T) {
+	for _, level := range []int{PaceNormal, PaceHard} {
+		r := rivalRace(t, 1)
+		r.SetRivalPace(level)
+		slow := NewDriver(0.9)
+		slow.Cap = 24
+		for i := 0; i < 60*14; i++ { // the lights, then a few seconds of racing
+			in := Controls{}
+			if r.Phase() == PhaseRacing {
+				in = slow.Drive(r.Track, r.Car)
+			}
+			r.Step(1.0/60, in)
+		}
+		if r.Phase() != PhaseRacing {
+			t.Fatalf("pace %d: the race should be on", level)
+		}
+		v := r.Rivals[0]
+		placeBehind(r, v, 45)
+		var widest float64 // how far from the player's line the rival went to pass
+		for i := 0; i < 60*20; i++ {
+			r.Step(1.0/60, slow.Drive(r.Track, r.Car))
+			if gap := r.dist - v.dist; gap > -carLength && gap < 40 {
+				widest = math.Max(widest, math.Abs(v.Car.Lateral-r.Car.Lateral))
+			}
+		}
+		if v.dist <= r.dist+carLength {
+			t.Fatalf("pace %d: the rival is still behind (rival %.0f m, player %.0f m): it did not pass", level, v.dist, r.dist)
+		}
+		if widest < carWidth+0.5 {
+			t.Fatalf("pace %d: the rival never left the player's line (widest gap %.1f m)", level, widest)
+		}
+	}
+}
+
+func TestARivalDoesNotRamACarOnItsLineWhenItCannotPassYet(t *testing.T) {
+	r := rivalRace(t, 1)
+	slow := NewDriver(0.9)
+	slow.Cap = 12
+	for i := 0; i < 60*12; i++ {
+		in := Controls{}
+		if r.Phase() == PhaseRacing {
+			in = slow.Drive(r.Track, r.Car)
+		}
+		r.Step(1.0/60, in)
+	}
+	v := r.Rivals[0]
+	placeBehind(r, v, 30)
+	v.Driver.Others = nil
+	for i := 0; i < 60*6; i++ {
+		r.Step(1.0/60, slow.Drive(r.Track, r.Car))
+		for _, e := range r.View().Events {
+			if e.Kind == "bump" && e.Value > 3 {
+				t.Fatalf("a hard contact (%.1f m/s) at step %d: the rival ran into the slow car", e.Value, i)
+			}
+		}
+	}
+}

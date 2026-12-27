@@ -81,6 +81,7 @@ func (r *Race) stepRivals(dt float64) {
 		finished := v.dist >= float64(r.Laps)*t.Length
 		switch {
 		case (r.phase == PhaseRacing || r.phase == PhaseFinished) && !finished:
+			v.Driver.Others, v.Driver.Dt = r.othersSeenBy(v), dt
 			in = v.Driver.Drive(t, v.Car) // they carry on to the line after the player has finished
 		case finished:
 			if v.cool == nil {
@@ -273,6 +274,19 @@ func (r *Race) FinalStandings() []Standing {
 	out := make([]Standing, len(all))
 	for i, e := range all {
 		out[i] = e.Standing
+	}
+	return out
+}
+
+// othersSeenBy lists the player and the other rivals as obstacles for one rival, with the distance
+// along the road from that rival (positive when the other car is ahead).
+func (r *Race) othersSeenBy(me *Rival) []Obstacle {
+	out := make([]Obstacle, 0, len(r.Rivals))
+	out = append(out, Obstacle{Ds: r.dist - me.dist, Lat: r.Car.Lateral, Speed: r.Car.Speed()})
+	for _, o := range r.Rivals {
+		if o != me {
+			out = append(out, Obstacle{Ds: o.dist - me.dist, Lat: o.Car.Lateral, Speed: o.Car.Speed()})
+		}
 	}
 	return out
 }

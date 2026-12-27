@@ -1,6 +1,7 @@
 // The start screen as a row of steps, driven by the keyboard alone: left and right change the
 // value of the step, Enter goes on to the next step (the last one starts the race), Escape or
-// Backspace goes back, and up and down move between the rows of a step or on to the next step.
+// Backspace goes back, and up and down move between the rows of a step: up goes forward (to the next row,
+// and past the last row to the next step), down goes back.
 // No browser is needed, so the rules are tested in Node.
 export const STEPS = [
   { id: "track", label: "Track", rows: 1 },
@@ -38,10 +39,10 @@ export function wizardKey(state, key, ctx) {
     case "ArrowLeft": case "ArrowRight":
       if (cur.id === "start") return same;
       return { state, action: { type: "change", step: cur.id, row: state.row, dir: key === "ArrowRight" ? 1 : -1 } };
-    case "ArrowDown":
+    case "ArrowUp": // forward: the next row, then the next step
       if (state.row < cur.rows - 1) return { state: { ...state, row: state.row + 1 }, action: null };
       return i < steps.length - 1 ? go(i + 1) : same;
-    case "ArrowUp":
+    case "ArrowDown": // back: the previous row, then the previous step
       if (state.row > 0) return { state: { ...state, row: state.row - 1 }, action: null };
       return i > 0 ? go(i - 1) : same;
     default:
