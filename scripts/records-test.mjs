@@ -1,6 +1,6 @@
 // The records module without a browser: a fake storage stands in for localStorage.
 import assert from "node:assert/strict";
-import { addLap, bestOf, fmtTime, lapsOf, loadAll, recordKey, saveBest, summary } from "../web/records.js";
+import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, loadAll, recordKey, saveBest, summary } from "../web/records.js";
 
 const fake = () => { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), raw: m }; };
 const best = t => ({ time: t, trace: [0, t], poses: [0, 0, 0] });
@@ -52,4 +52,8 @@ assert.doesNotThrow(() => addLap(dirty, "a", "b", 80), "adding a lap to a damage
 // A full storage must not throw into the game.
 const full = { getItem: () => null, setItem: () => { throw new Error("quota"); } };
 assert.equal(saveBest(full, "monza", "gt", best(90)), false);
+// The ghost is not drawn while it is within half a metre of the car.
+assert.equal(ghostVisible(0, 0, 0.3, 0.2), false, "inside half a metre");
+assert.equal(ghostVisible(0, 0, 0.5, 0), true, "exactly half a metre is still drawn");
+assert.equal(ghostVisible(10, 0, 0, 0), true, "far away");
 console.log("records test passed");

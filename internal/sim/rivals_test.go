@@ -43,8 +43,8 @@ func TestRivalsLapTheCircuitAndTheFieldIsRanked(t *testing.T) {
 		if rv.dist < r.Track.Length {
 			t.Errorf("rival %s covered only %.0f m of a %.0f m lap", rv.ID, rv.dist, r.Track.Length)
 		}
-		if rv.Car.Speed() > 1 {
-			t.Errorf("rival %s should have slowed down after the finish", rv.ID)
+		if v := rv.Car.Speed(); v > cruiseSpeed+3 {
+			t.Errorf("rival %s should have eased off to the cruising pace after the finish, still at %.1f m/s", rv.ID, v)
 		}
 	}
 	if got := r.Standings(); len(got) != 4 {
@@ -123,6 +123,44 @@ func TestAWetRaceMakesEveryCarWet(t *testing.T) {
 	for _, rv := range r.Rivals {
 		if rv.Car.Wet != 1 {
 			t.Fatalf("%s should be on a wet road", rv.ID)
+		}
+	}
+}
+
+func TestCarsRollOnAfterTheFinishInsteadOfStopping(t *testing.T) {
+	r := NewRaceOn(circuits[3].Build(), 1, 1)
+	r.AddRivals(Cars()[:2])
+	d := NewDriver(0.9)
+	r.Begin()
+	for i := 0; i < 60*400 && r.Phase() != PhaseFinished; i++ {
+		in := Controls{}
+		if r.Phase() == PhaseRacing {
+			in = d.Drive(r.Track, r.Car)
+		}
+		r.Step(1.0/60, in)
+	}
+	if r.Phase() != PhaseFinished {
+		t.Fatal("the lap was not finished")
+	}
+	start := r.Car.Pos
+	for i := 0; i < 60*12; i++ {
+		r.Step(1.0/60, Controls{})
+	}
+	if v := r.Car.Speed(); v < 20 {
+		t.Fatalf("the car should roll on at a cruising pace after the line, not stop: %.1f m/s", v)
+	}
+	if v := r.Car.Speed(); v > cruiseSpeed+3 {
+		t.Fatalf("the roll-out is capped at the cruising pace, got %.1f m/s", v)
+	}
+	if run := r.Car.Pos.Sub(start).Len(); run < 250 {
+		t.Fatalf("the car should drive far after the finish, covered %.0f m", run)
+	}
+	if l := math.Abs(r.Car.Lateral); l > r.Track.HalfWidth {
+		t.Fatalf("the car should stay on the road while rolling on, %.1f m off the line", l)
+	}
+	for _, v := range r.Rivals {
+		if v.Car.Speed() < 5 {
+			t.Fatalf("a rival that finished stopped dead (%.1f m/s)", v.Car.Speed())
 		}
 	}
 }

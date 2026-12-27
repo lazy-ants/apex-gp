@@ -7,7 +7,7 @@ import { Sound } from "./sound.js";
 import { Post } from "./post.js";
 import { Drops } from "./drops.js";
 import { loadSky } from "./assets.js";
-import { addLap, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
+import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
 
 const $ = id => document.getElementById(id);
 // Storage can be blocked (some private modes) or full: the game must run either way.
@@ -690,7 +690,8 @@ function frame(now) {
   updateRivals(a, dt);
   if (cur.ghost) {
     const gp = toScene(cur.ghost.x, cur.ghost.y, 0);
-    ghost.root.visible = true; ghost.root.position.set(gp.x, 0, gp.z); ghost.root.rotation.y = cur.ghost.h;
+    ghost.root.visible = ghostVisible(gp.x, gp.z, pos.x, pos.z); // hidden while it would clip through the car
+    ghost.root.position.set(gp.x, 0, gp.z); ghost.root.rotation.y = cur.ghost.h;
   } else ghost.root.visible = false;
   if (active) emitEffects(dt, c);
   if (!paused) fx.update(dt);

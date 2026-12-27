@@ -44,12 +44,16 @@ type Event struct {
 }
 
 // Race is one session: a car on the circuit and the clock around it.
+// cruiseSpeed is the pace, in m/s, at which cars roll on after the finish.
+const cruiseSpeed = 38.0
+
 type Race struct {
 	Track *Track
 	Car   *Car
 	Laps  int
 
 	rng                         *rand.Rand
+	cool                        *Driver // takes the car on after the finish
 	stopped                     float64 // seconds held at a standstill with the brake down
 	driftNow, driftTotal        float64 // points of the slide in progress, and banked ones
 	driftT, driftGap, driftMult float64
@@ -126,7 +130,12 @@ func (r *Race) Step(dt float64, in Controls) {
 	case PhaseRacing:
 		r.drive(dt, in)
 	case PhaseFinished:
-		r.drive(dt, Controls{Brake: 0.35})
+		// No sudden stop on the line: the car drives on along the circuit by itself, at a cruising pace.
+		if r.cool == nil {
+			r.cool = &Driver{Skill: 0.9, hint: -1}
+		}
+		r.cool.Ease(dt, r.Car.Speed(), cruiseSpeed)
+		r.drive(dt, r.cool.Drive(r.Track, r.Car))
 	}
 }
 

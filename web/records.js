@@ -68,3 +68,8 @@ export function fmtTime(t) {
   const ms = Math.round(t * 1000), m = Math.floor(ms / 60000);
   return `${m}:${((ms - m * 60000) / 1000).toFixed(3).padStart(6, "0")}`;
 }
+
+// The ghost cannot be bumped: when it is closer than this to the car (metres) it would only
+// clip through it, so it is not drawn.
+export const GHOST_HIDE_DIST = 0.5;
+export const ghostVisible = (gx, gz, px, pz) => Math.hypot(gx - px, gz - pz) >= GHOST_HIDE_DIST;

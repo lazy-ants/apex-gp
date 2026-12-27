@@ -8,12 +8,25 @@ import "math"
 // opponent.
 type Driver struct {
 	Skill float64 // 0..1, the share of the grip it dares to use
+	Cap   float64 // when above zero, the speed in m/s it will not exceed
 	Lane  float64 // metres to the left of the line it follows, so that a field does not drive in single file
 	hint  int
 
 	plan     []float64 // target speed at every point of the circuit
 	planFor  *Track
 	planWear float64
+}
+
+// rollOutDecel is how fast a capped driver lowers its speed limit, m/s per second.
+const rollOutDecel = 4.0
+
+// Ease lowers the speed limit of a roll-out: it starts at the car's speed and comes down to floor
+// at rollOutDecel, so the car slows smoothly instead of braking hard on the line.
+func (d *Driver) Ease(dt, speed, floor float64) {
+	if d.Cap <= 0 {
+		d.Cap = math.Max(speed, floor)
+	}
+	d.Cap = math.Max(floor, d.Cap-rollOutDecel*dt)
 }
 
 // NewDriver returns a driver that uses the given share of the grip.
@@ -45,6 +58,9 @@ func (d *Driver) Drive(tr *Track, c *Car) Controls {
 		d.plan, d.planFor, d.planWear = d.speedPlan(tr, c.P, c.Wear, c.Wet), tr, c.Wear
 	}
 	target := d.planAt(tr, pr.S+0.25*v)
+	if d.Cap > 0 {
+		target = math.Min(target, d.Cap)
+	}
 	var thr, brk float64
 	switch {
 	case v > target+0.5:

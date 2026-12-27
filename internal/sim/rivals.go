@@ -10,6 +10,7 @@ type Rival struct {
 	ID     string // the car it drives, as in the menu
 	Car    *Car
 	Driver *Driver
+	cool   *Driver // drives on after the finish
 
 	hint  int
 	prevS float64
@@ -76,7 +77,11 @@ func (r *Race) stepRivals(dt float64) {
 		case (r.phase == PhaseRacing || r.phase == PhaseFinished) && !finished:
 			in = v.Driver.Drive(t, v.Car) // they carry on to the line after the player has finished
 		case finished:
-			in = Controls{Brake: 0.35}
+			if v.cool == nil {
+				v.cool = &Driver{Skill: 0.9, Lane: v.Driver.Lane, hint: -1}
+			}
+			v.cool.Ease(dt, v.Car.Speed(), cruiseSpeed)
+			in = v.cool.Drive(t, v.Car) // they roll on too, not stop on the line
 		}
 		v.Car.Step(dt, in, t.surfaceAt(v.Car.Lateral))
 		pr := t.Project(v.Car.Pos, v.hint)
