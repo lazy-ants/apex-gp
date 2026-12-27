@@ -22,3 +22,13 @@ for (const [, attrs] of html.matchAll(/<div class="overlay"([^>]*)>/g)) {
 // The chips built by the menu say which one is selected.
 assert.ok(/aria-pressed/.test(main), "the menu chips set aria-pressed");
 console.log("a11y test passed");
+
+// The steps of the start screen are labelled panels, and the tab row is a labelled tab list.
+{
+  const html = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const panels = [...html.matchAll(/<section class="step"([^>]*)>/g)].map(m => m[1]);
+  assert.ok(panels.length >= 7, "a panel for every step");
+  for (const attrs of panels) assert.ok(/role="tabpanel"/.test(attrs) && /aria-label="[^"]+"/.test(attrs), `a step panel without a role or a label: ${attrs}`);
+  assert.ok(/id="steps" role="tablist" aria-label="[^"]+"/.test(html), "the steps are a labelled tab list");
+  console.log("steps a11y passed");
+}

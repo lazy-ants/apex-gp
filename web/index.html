@@ -71,6 +71,21 @@
   .card h1 { margin: 0 0 2px; font-size: 40px; letter-spacing: .04em; font-weight: 900; } .card h1 span { color: var(--red); }
   .card p { margin: 6px 0; color: #cfd6e6; }
   .card .more { color: var(--dim); font-size: 13px; }
+  #steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px; }
+  #steps .tab { background: #1d2331; border: 1px solid #323a4f; color: var(--dim); border-radius: 999px; padding: 5px 12px; font: 700 12px system-ui; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+  #steps .tab.sel { background: var(--red); border-color: var(--red); color: #fff; }
+  #steps .tab.done { color: var(--ink); }
+  .step[hidden] { display: none; }
+  .step h2 { margin: 6px 0 2px; font-size: 22px; }
+  .step .note { margin: 0 0 8px; }
+  .step .choices { margin: 8px 0 4px; }
+  .step .shot { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 38vh; object-fit: cover; border-radius: 12px; border: 1px solid #2a3142; background: #10141f; }
+  .step .shot[hidden] { display: none; }
+  .lookrow { padding: 4px 6px; border-radius: 12px; border: 1px solid transparent; } .lookrow.kf { border-color: #556; background: #151b29; }
+  #summary { list-style: none; margin: 4px 0 8px; padding: 0; } #summary li { padding: 4px 0; border-bottom: 1px solid #262d3d; color: #cfd6e6; } #summary b { color: #fff; }
+  .wizbar { display: flex; align-items: center; gap: 12px; margin-top: 12px; } .wizbar .hint { flex: 1; color: var(--dim); font-size: 12px; text-align: center; } .wizbar button { margin: 0; }
+  .wizbar #stepBack[hidden] { display: block; visibility: hidden; }
+  @media (pointer: coarse) { .wizbar .hint { display: none; } .wizbar { justify-content: space-between; } .chip { padding: 10px 16px; font-size: 15px; } #steps .tab { padding: 8px 12px; } }
   .choices { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; }
   .choices label { color: var(--dim); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; min-width: 74px; }
   .chip { background: #1d2331; border: 1px solid #323a4f; color: var(--ink); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 13px; cursor: pointer; }
@@ -102,7 +117,7 @@
   .touch-only { display: none; }
   @media (pointer: coarse) { #pad { display: block; } .touch-only { display: inline; } .keys { display: none; } #fsBtn.can { display: grid; } #speedo { bottom: calc(var(--safe-b) + 6px); transform: translateX(-50%) scale(.66); transform-origin: bottom center; } #minimap { width: 120px; height: 120px; } #lapbox { transform: scale(.8); transform-origin: top left; } #kmh { font-size: 48px; } }
   @media (pointer: coarse) and (orientation: portrait) { #rotate { display: grid; } }
-  @media (max-height: 520px) { .card { padding: 12px 16px; } .card h1 { font-size: 28px; } .card .more, .keys, .opts { display: none; } button.go { margin-top: 6px; padding: 9px 24px; } }
+  @media (max-height: 520px) { .card { padding: 10px 16px; } .card h1 { font-size: 24px; } .card .more, .keys, .opts { display: none; } button.go { margin-top: 0; padding: 9px 24px; } .step .shot { max-height: 24vh; } .step h2 { font-size: 18px; } #steps { margin: 4px 0 6px; } .wizbar { margin-top: 6px; } }
 </style>
 </head>
 <body>
@@ -139,28 +154,53 @@
 <div class="overlay" id="menu" role="dialog" aria-modal="true" aria-label="Apex GP menu">
   <div class="card">
     <h1>APEX <span>GP</span></h1>
-    <p>A 3D track-day game for a modern sports coupe. Set a lap, then beat your own ghost.</p>
-    <div class="choices"><label>Track</label><span id="trackChoices"></span></div>
-    <div class="note" id="trackNote"></div>
-    <div class="choices"><label>Car</label><span id="carChoices"></span></div>
-    <div class="note" id="carNote"></div>
-    <div class="choices"><label>Rivals</label><span id="rivalChoices"></span></div>
-    <div class="choices"><label>Rival pace</label><span id="paceChoices"></span></div>
-    <div class="choices"><label>Laps</label><span id="lapChoices"></span></div>
-    <div class="note" id="recordNote"></div>
-    <details class="opts"><summary>Records</summary><div id="recordList" class="note"></div></details>
-    <details class="opts">
-      <summary>Light, graphics quality, paint</summary>
-      <div class="choices"><label>Light</label><span id="timeChoices"></span></div>
-      <div class="choices"><label>Quality</label><span id="qualityChoices"></span></div>
-      <div class="choices"><label>Paint</label><span id="liveryChoices"></span></div>
-    </details>
-    <div class="keys">
-      <span><kbd>←</kbd><kbd>→</kbd> steer</span><span><kbd>↑</kbd> gas</span><span><kbd>Shift</kbd> handbrake</span><span><kbd>Space</kbd> brake</span><span><kbd>↓</kbd> brake, hold to reverse</span><span><kbd>C</kbd> camera</span><span><kbd>P</kbd> pause</span><span><kbd>R</kbd> restart</span><span><kbd>M</kbd> sound</span>
+    <div id="steps" role="tablist" aria-label="Race setup"></div>
+    <section class="step" id="step-track" data-step="track" role="tabpanel" aria-label="Track">
+      <img class="shot" id="trackShot" alt="" width="800" height="450">
+      <h2 id="trackName"></h2>
+      <div class="note" id="trackNote"></div>
+      <div class="choices"><span id="trackChoices"></span></div>
+    </section>
+    <section class="step" id="step-car" data-step="car" role="tabpanel" aria-label="Car" hidden>
+      <img class="shot" id="carShot" alt="" width="800" height="450">
+      <h2 id="carName"></h2>
+      <div class="note" id="carNote"></div>
+      <div class="choices"><span id="carChoices"></span></div>
+    </section>
+    <section class="step" id="step-rivals" data-step="rivals" role="tabpanel" aria-label="Rivals" hidden>
+      <h2>Rivals</h2><div class="note">Computer-driven cars that start in front of you and race on their own lanes.</div>
+      <div class="choices"><span id="rivalChoices"></span></div>
+    </section>
+    <section class="step" id="step-pace" data-step="pace" role="tabpanel" aria-label="Rival pace" hidden>
+      <h2>Rival pace</h2><div class="note">How much of the grip the rivals dare to use.</div>
+      <div class="choices"><span id="paceChoices"></span></div>
+    </section>
+    <section class="step" id="step-laps" data-step="laps" role="tabpanel" aria-label="Laps" hidden>
+      <h2>Laps</h2><div class="note">The race is over when you finish the last one.</div>
+      <div class="choices"><span id="lapChoices"></span></div>
+    </section>
+    <section class="step" id="step-look" data-step="look" role="tabpanel" aria-label="Light, graphics quality and paint" hidden>
+      <h2>Look</h2><div class="note">Up and down pick a row, left and right change it.</div>
+      <div class="choices lookrow" data-row="0"><label>Light</label><span id="timeChoices"></span></div>
+      <div class="choices lookrow" data-row="1"><label>Quality</label><span id="qualityChoices"></span></div>
+      <div class="choices lookrow" data-row="2"><label>Paint</label><span id="liveryChoices"></span></div>
+    </section>
+    <section class="step" id="step-start" data-step="start" role="tabpanel" aria-label="Start" hidden>
+      <h2>Ready</h2>
+      <ul id="summary"></ul>
+      <div class="note" id="recordNote"></div>
+      <details class="opts"><summary>Records</summary><div id="recordList" class="note"></div></details>
+      <div class="keys">
+        <span><kbd>←</kbd><kbd>→</kbd> steer</span><span><kbd>↑</kbd> gas</span><span><kbd>Shift</kbd> handbrake</span><span><kbd>Space</kbd> brake</span><span><kbd>↓</kbd> brake, hold to reverse</span><span><kbd>C</kbd> camera</span><span><kbd>P</kbd> pause</span><span><kbd>R</kbd> restart</span><span><kbd>M</kbd> sound</span>
+      </div>
+      <p class="more touch-only">◀ ▶ steer on the left, GAS and BRAKE on the right.</p>
+    </section>
+    <div class="wizbar">
+      <button class="link" id="stepBack" aria-label="Previous step">◀ Back</button>
+      <span class="hint" id="stepHint"><kbd>←</kbd><kbd>→</kbd> change <kbd>Enter</kbd> next <kbd>Esc</kbd> back</span>
+      <button class="go" id="go" disabled>Loading…</button>
     </div>
-    <p class="more touch-only">◀ ▶ steer on the left, GAS and BRAKE on the right.</p>
-    <p class="more">Arrow keys on this screen: left and right pick the track, up and down the car.</p>
-    <button class="go" id="go" disabled>Loading…</button><button class="link" id="iosBtn" hidden>Play in full screen on iPhone</button>
+    <button class="link" id="iosBtn" hidden>Play in full screen on iPhone</button>
     <div id="build">build dev</div>
   </div>
 </div>

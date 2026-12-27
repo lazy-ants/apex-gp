@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { STEPS, visibleSteps, firstStep, jump, wizardKey } from "../web/wizard.js";
+
+const ctx = { rivals: 3 };
+const press = (state, keys, c = ctx) => keys.reduce((s, k) => { const r = wizardKey(s.state, k, c); return { state: r.state, action: r.action, seen: [...s.seen, r.action] }; }, { state, action: null, seen: [] });
+
+assert.deepEqual(STEPS.map(s => s.id), ["track", "car", "rivals", "pace", "laps", "look", "start"]);
+assert.deepEqual(firstStep(), { step: "track", row: 0 });
+
+// Enter walks the whole way, step by step, and the last Enter starts the race.
+let r = press(firstStep(), ["Enter", "Enter", "Enter", "Enter", "Enter", "Enter"]);
+assert.equal(r.state.step, "start", "six Enters reach the last step");
+assert.equal(r.action, null);
+r = press(r.state, ["Enter"]);
+assert.deepEqual(r.action, { type: "start" }, "Enter on the last step starts the race");
+
+// Escape and Backspace go back; the first step stays where it is.
+r = press({ step: "laps", row: 0 }, ["Escape", "Backspace"]);
+assert.equal(r.state.step, "rivals");
+r = press(firstStep(), ["Escape", "Backspace"]);
+assert.equal(r.state.step, "track", "nothing before the first step");
+
+// Left and right change the value of the step and do not move.
+r = wizardKey({ step: "car", row: 0 }, "ArrowRight", ctx);
+assert.deepEqual(r.action, { type: "change", step: "car", row: 0, dir: 1 });
+assert.deepEqual(r.state, { step: "car", row: 0 });
+assert.deepEqual(wizardKey({ step: "track", row: 0 }, "ArrowLeft", ctx).action, { type: "change", step: "track", row: 0, dir: -1 });
+assert.equal(wizardKey({ step: "start", row: 0 }, "ArrowLeft", ctx).action, null, "nothing to change on the last step");
+
+// The look step has three rows (light, quality, paint): up and down move between them, then on.
+r = press({ step: "look", row: 0 }, ["ArrowDown"]);
+assert.deepEqual(r.state, { step: "look", row: 1 });
+r = press(r.state, ["ArrowRight"]);
+assert.deepEqual(r.action, { type: "change", step: "look", row: 1, dir: 1 }, "the change belongs to the row in focus");
+r = press({ step: "look", row: 0 }, ["ArrowDown", "ArrowDown", "ArrowDown"]);
+assert.deepEqual(r.state, { step: "start", row: 0 }, "down past the last row goes to the next step");
+r = press({ step: "look", row: 0 }, ["ArrowUp"]);
+assert.deepEqual(r.state, { step: "laps", row: 0 }, "up from the first row goes to the previous step");
+
+// Without rivals there is no pace to choose, and the step is skipped both ways.
+const none = { rivals: 0 };
+assert.deepEqual(visibleSteps(none).map(s => s.id), ["track", "car", "rivals", "laps", "look", "start"]);
+assert.equal(wizardKey({ step: "rivals", row: 0 }, "Enter", none).state.step, "laps");
+assert.equal(wizardKey({ step: "laps", row: 0 }, "Escape", none).state.step, "rivals");
+assert.equal(wizardKey({ step: "pace", row: 0 }, "Enter", none).state.step, "car", "a hidden step in the state falls back to the first");
+assert.deepEqual(jump(firstStep(), "pace", none), firstStep(), "a tab for a hidden step does nothing");
+assert.deepEqual(jump(firstStep(), "laps", ctx), { step: "laps", row: 0 });
+
+// Other keys change nothing.
+assert.deepEqual(wizardKey({ step: "car", row: 0 }, "x", ctx), { state: { step: "car", row: 0 }, action: null });
+console.log("wizard test passed");

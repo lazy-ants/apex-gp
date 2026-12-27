@@ -11,6 +11,7 @@ import { motionScale } from "./motion.js";
 import { standingsRows } from "./standings.js";
 import { simActive } from "./loop.js";
 import { bendIcon } from "./bendicon.js";
+import { visibleSteps, firstStep, jump, wizardKey } from "./wizard.js";
 import { loadSky, resetSkies } from "./assets.js";
 import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
 
@@ -125,6 +126,8 @@ let cur = null, prev = null, running = false, paused = false, started = false;
 let seed = 1;
 const keys = new Set();
 const pad = { left: false, right: false, gas: false, brake: false, hb: false };
+// ?shot=<seconds>[&dist=<metres>] freezes the intro camera at one point of its orbit; it is how the menu pictures are taken (see the README).
+const shotQuery = new URLSearchParams(location.search), shotT = shotQuery.has("shot") ? Number(shotQuery.get("shot")) || 0 : null, shotDist = Number(shotQuery.get("dist")) || 8.5;
 let camMode = 0, camHeading = 0, camPos = new THREE.Vector3(), shake = 0, introT = 0, msgTimer = 0;
 let lapTimes = [], bestEver = 0;
 let dofNow = 0; const focusPoint = new THREE.Vector3();
@@ -158,7 +161,7 @@ async function boot() {
   buildScene();
   resize();
   buildMenu();
-  const go_ = $("go"); go_.disabled = false; go_.textContent = "Start the race"; go_.focus({ preventScroll: true });
+  const go_ = $("go"); go_.disabled = false; go_.textContent = "Next ▸"; if (location.hash === "#autopilot") wiz = { step: "start", row: 0 }; renderWizard(); go_.focus({ preventScroll: true });
   requestAnimationFrame(frame);
   preloadSkies();
 }
@@ -287,26 +290,105 @@ function refreshChoices() {
   $("pauseTrack").textContent = tn; $("pauseCar").textContent = cn;
   showRecords();
 }
+// The values of the settings, each with the code that applies a change. The start screen steps and the
+// chips both go through these.
+const RIVALS = [[0, "None"], [1, "1 rival"], [3, "3 rivals"]], PACES = [[0, "Easy"], [1, "Normal"], [2, "Hard"]], LAPS = [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]];
+const setRivals = v => { settings.rivals = v; store.set("apex-gp-rivals", v); newRaceNow(); };
+const setPace = v => { settings.pace = v; store.set("apex-gp-pace", v); newRaceNow(); };
+const setLaps = v => { settings.laps = v; store.set("apex-gp-laps", v); newRaceNow(); };
+const setTime = v => { settings.time = v; store.set("apex-gp-time", v); world.setTime(v); applyWeather(); applyNight(); };
+const setQuality = v => {
+  settings.quality = v; store.set("apex-gp-quality", v);
+  qAuto = v === "auto"; qLevel = qAuto ? 0 : +v; qBad = 0; applyQuality();
+};
+const setLivery = v => { settings.livery = v; store.set("apex-gp-livery", v); car.setLivery(v); };
+const TIME_LIST = () => Object.entries(TIMES).map(([k, t]) => [k, t.name]);
+const QUALITY_LIST = () => [["auto", "Auto"], ...QUALITY.map((q, i) => [String(i), q.name])];
+const LIVERY_LIST = () => LIVERIES.map((l, i) => [i, l.name]);
 function buildMenu() {
   chips($("trackChoices"), circuitList.map(c => [c.id, c.name]), settings.track, chooseTrack);
   showTrackNote();
   chips($("carChoices"), carList.map(c => [c.id, c.name]), settings.car, chooseCar);
   showCarNote();
   showRecords();
-  chips($("rivalChoices"), [[0, "None"], [1, "1 rival"], [3, "3 rivals"]], settings.rivals, v => { settings.rivals = v; store.set("apex-gp-rivals", v); newRaceNow(); });
-  chips($("paceChoices"), [[0, "Easy"], [1, "Normal"], [2, "Hard"]], settings.pace, v => { settings.pace = v; store.set("apex-gp-pace", v); newRaceNow(); });
-  chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; store.set("apex-gp-laps", v); newRaceNow(); });
-  chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; store.set("apex-gp-time", v); world.setTime(v); applyWeather(); applyNight(); });
-  chips($("qualityChoices"), [["auto", "Auto"], ...QUALITY.map((q, i) => [String(i), q.name])], settings.quality, v => {
-    settings.quality = v; store.set("apex-gp-quality", v);
-    qAuto = v === "auto"; qLevel = qAuto ? 0 : +v; qBad = 0; applyQuality();
-  });
-  chips($("liveryChoices"), LIVERIES.map((l, i) => [i, l.name]), settings.livery, v => { settings.livery = v; store.set("apex-gp-livery", v); car.setLivery(v); });
+  chips($("rivalChoices"), RIVALS, settings.rivals, v => { setRivals(v); renderWizard(); });
+  chips($("paceChoices"), PACES, settings.pace, setPace);
+  chips($("lapChoices"), LAPS, settings.laps, setLaps);
+  chips($("timeChoices"), TIME_LIST(), settings.time, setTime);
+  chips($("qualityChoices"), QUALITY_LIST(), settings.quality, setQuality);
+  chips($("liveryChoices"), LIVERY_LIST(), settings.livery, setLivery);
   applyNight();
+  renderWizard();
+}
+
+// ---- the start screen as steps -----------------------------------------------------------------
+// Track, car, rivals, pace, laps, look, start: Enter goes on, Escape goes back, the arrows change the
+// value (rules in wizard.js). The tabs, Back and Next work by mouse and touch.
+let wiz = firstStep();
+const wizCtx = () => ({ rivals: settings.rivals });
+const stepHost = { track: "trackChoices", car: "carChoices", rivals: "rivalChoices", pace: "paceChoices", laps: "lapChoices" };
+function nextValue(list, current, dir) {
+  const i = Math.max(0, list.findIndex(([v]) => String(v) === String(current)));
+  return list[(i + dir + list.length) % list.length][0];
+}
+function applyChange(a) {
+  const pickFrom = (list, current, set) => { const v = nextValue(list, current, a.dir); set(v); return v; };
+  if (a.step === "track") chooseTrack(nextValue(circuitList.map(c => [c.id]), settings.track, a.dir));
+  else if (a.step === "car") chooseCar(nextValue(carList.map(c => [c.id]), settings.car, a.dir));
+  else if (a.step === "rivals") pickFrom(RIVALS, settings.rivals, setRivals);
+  else if (a.step === "pace") pickFrom(PACES, settings.pace, setPace);
+  else if (a.step === "laps") pickFrom(LAPS, settings.laps, setLaps);
+  else if (a.step === "look") {
+    if (a.row === 0) pickFrom(TIME_LIST(), settings.time, setTime);
+    else if (a.row === 1) pickFrom(QUALITY_LIST(), settings.quality, setQuality);
+    else pickFrom(LIVERY_LIST(), settings.livery, setLivery);
+  }
+  buildMenu();
+}
+function renderWizard() {
+  const ctx = wizCtx(), steps = visibleSteps(ctx);
+  if (!steps.some(s => s.id === wiz.step)) wiz = firstStep();
+  const at = steps.findIndex(s => s.id === wiz.step);
+  const tabs = $("steps");
+  tabs.innerHTML = "";
+  steps.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.className = "tab" + (i === at ? " sel" : i < at ? " done" : "");
+    b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(i === at)); b.setAttribute("aria-controls", `step-${s.id}`);
+    b.textContent = s.label;
+    b.onclick = () => { wiz = jump(wiz, s.id, wizCtx()); renderWizard(); };
+    tabs.appendChild(b);
+  });
+  for (const sec of document.querySelectorAll("#menu .step")) sec.hidden = sec.dataset.step !== wiz.step;
+  document.querySelectorAll("#menu .lookrow").forEach(r => r.classList.toggle("kf", wiz.step === "look" && +r.dataset.row === wiz.row));
+  const last = at === steps.length - 1;
+  $("stepBack").hidden = at === 0;
+  if (!$("go").disabled || $("go").textContent !== "Loading…") $("go").textContent = last ? "Start the race" : "Next ▸";
+  if (last) {
+    const n = (list, v) => (list.find(([x]) => String(x) === String(v)) || [0, ""])[1];
+    const tn = (circuitList.find(c => c.id === settings.track) || {}).name, cn = (carList.find(c => c.id === settings.car) || {}).name;
+    $("summary").innerHTML = [["Track", tn], ["Car", cn], ["Rivals", settings.rivals ? `${n(RIVALS, settings.rivals)}, ${n(PACES, settings.pace).toLowerCase()} pace` : "None"], ["Laps", n(LAPS, settings.laps)], ["Light", n(TIME_LIST(), settings.time)]]
+      .map(([k, v]) => `<li>${k}: <b>${v || "-"}</b></li>`).join("");
+  }
+}
+function wizardPress(key) {
+  const r = wizardKey(wiz, key, wizCtx());
+  wiz = r.state;
+  if (r.action && r.action.type === "start") { if (!$("go").disabled) startRace(); return; }
+  if (r.action && r.action.type === "change") { applyChange(r.action); return; }
+  renderWizard();
+}
+$("stepBack").onclick = () => wizardPress("Escape");
+// The picture of a track or a car; a missing file just hides the frame.
+function shotOf(elId, kind, id) {
+  const img = $(elId);
+  img.onerror = () => { img.hidden = true; }; img.onload = () => { img.hidden = false; };
+  if (id) { img.alt = `${kind} preview`; img.src = `assets/previews/${kind}-${id}.jpg`; }
 }
 const carInfo = () => carList.find(x => x.id === settings.car) || {};
 function showCarNote() {
   const c = carList.find(x => x.id === settings.car);
+  $("carName").textContent = c ? c.name : ""; shotOf("carShot", "car", c && c.id);
   $("carNote").textContent = c ? `${c.blurb} ${c.electric ? "One speed." : c.gears + " gears."}` : "";
 }
 // A new car means new physics and a new body: restart the race with it and swap the model.
@@ -337,6 +419,7 @@ function swapCar() {
 }
 function showTrackNote() {
   const c = circuitList.find(x => x.id === settings.track);
+  $("trackName").textContent = c ? c.name : ""; shotOf("trackShot", "track", c && c.id);
   $("trackNote").textContent = `${(tv.length / 1000).toFixed(1)} km` + (c && c.inspired ? ` · drawn after ${c.inspired}, simplified` : " · the original fictional circuit");
 }
 function applyNight() { for (const l of car.lights) l.intensity = world.nightMode ? 1800 : 0; }
@@ -405,8 +488,17 @@ addEventListener("keydown", e => {
     return;
   }
   const kn = keyName(e.key);
-  // On the start and pause screens the arrows pick the track (left, right) and the car (up, down).
-  if ((paused || (!started && !$("menu").hidden)) && circuitList.length) {
+  // On the start screen the keys walk through the steps. Enter is left to a focused chip or tab, which it presses.
+  if (!started && !$("menu").hidden && circuitList.length) {
+    const a = document.activeElement, free = !a || a === document.body || a.id === "go" || a.id === "stepBack";
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Escape", "Backspace"].includes(e.key) || (e.key === "Enter" && free)) {
+      e.preventDefault();
+      if (!e.repeat) wizardPress(e.key);
+      return;
+    }
+  }
+  // On the pause screen the arrows pick the track (left, right) and the car (up, down).
+  if (paused && circuitList.length) {
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (d) {
       if (!e.repeat) { if (d[0]) chooseTrack(cycle(circuitList, settings.track, d[0])); else chooseCar(cycle(carList, settings.car, d[1])); }
@@ -416,8 +508,7 @@ addEventListener("keydown", e => {
   if (e.repeat) { keys.add(kn); return; }
   keys.add(kn);
   const k = e.key.toLowerCase();
-  if ((e.key === "Enter") && !started && !$("go").disabled) startRace();
-  else if (e.key === "Enter" && paused) resume();
+  if (e.key === "Enter" && paused) resume();
   else if (k === "r") restart();
   else if (k === "c") camMode = (camMode + 1) % 2;
   else if (!world || !car) return;
@@ -477,7 +568,7 @@ if (/iPhone|iPod/.test(navigator.userAgent) && !canFull && !navigator.standalone
   $("iosBtn").onclick = () => { $("iosHelp").hidden = false; };
   $("iosClose").onclick = () => { $("iosHelp").hidden = true; };
 }
-$("go").onclick = startRace;
+$("go").onclick = () => wizardPress("Enter");
 $("again").onclick = restart;
 // Back to the start screen to change track, car or settings. The record's ghost is reloaded with the new race.
 function toMenu() {
@@ -488,6 +579,7 @@ function toMenu() {
   newRaceNow(); fx.smoke.life.fill(0); fx.glow.life.fill(0); fx.skids.clear();
   world.setLights(0);
   showRecords();
+  wiz = firstStep(); renderWizard();
 }
 $("pauseMenu").onclick = toMenu; $("resultsMenu").onclick = toMenu; $("pauseRestart").onclick = restart;
 for (const [id, fn] of [["trackPrev", () => chooseTrack(cycle(circuitList, settings.track, -1))], ["trackNext", () => chooseTrack(cycle(circuitList, settings.track, 1))], ["carPrev", () => chooseCar(cycle(carList, settings.car, -1))], ["carNext", () => chooseCar(cycle(carList, settings.car, 1))]]) $(id).onclick = fn;
@@ -501,9 +593,9 @@ function updateCamera(dt, c, alpha) {
   const speedK = clamp(c.speed / 95, 0, 1);
   let fov = 60 + speedK * 20;
   if (!started || cur.phase === "ready") {
-    introT += dt;
+    introT = shotT !== null ? shotT : introT + dt;
     const a = introT * 0.35 + 0.8;
-    camera.position.set(pos.x + Math.cos(a) * 8.5, 2.1 + Math.sin(introT * 0.5) * 0.4, pos.z + Math.sin(a) * 8.5);
+    camera.position.set(pos.x + Math.cos(a) * shotDist, (shotT !== null ? 1.5 : 2.1) + Math.sin(introT * 0.5) * 0.4, pos.z + Math.sin(a) * shotDist);
     camera.lookAt(pos.x, 0.55, pos.z);
     camHeading = c.heading; camPos.copy(camera.position);
     fov = 50;
@@ -766,12 +858,10 @@ function frame(now) {
   updateCamera(dt, c, a);
   // A shallow depth of field in the intro and on the pause and results screens, a hint of it
   // while racing; the car is the point of focus.
-  const cinematic = !started || cur.phase === "ready" || paused || !$("results").hidden;
+  const cinematic = shotT === null && (!started || cur.phase === "ready" || paused || !$("results").hidden);
   dofNow += ((cinematic ? 0.011 : 0.0016) - dofNow) * (1 - Math.exp(-dt * 3));
   focusPoint.set(pos.x, 0.7, pos.z).project(camera);
-  fx.motes.visible = post.useFx && !world.rainOn; // the rain fills the air instead
   fx.rain.update(camera.position, now / 1000, !!world.rainOn, world.nightMode);
-  fx.motes.update(camera.position, Math.min(dt, 0.1), now / 1000, world.nightMode);
   post.render(world.scene, camera, { speed: c.speed * motion.speedBlur, time: now / 1000, dof: post.useFx ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
   if (post.useFx) {
     lensDrops.step(Math.min(dt, 0.1), !!world.rainOn && !paused, c.speed);
