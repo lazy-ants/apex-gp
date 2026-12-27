@@ -13,7 +13,7 @@ export const LIVERIES = [
   { name: "Papaya", body: 0xf06a00, accent: 0x15171a, stripe: true },
   { name: "British green", body: 0x0b4331, accent: 0xd9c27a, stripe: false },
   { name: "Pearl white", body: 0xe9ebee, accent: 0xc9141c, stripe: true },
-  { name: "Rally blue", body: 0x1f56d6, accent: 0xffd21a, stripe: true },
+  { name: "Cobalt blue", body: 0x1f56d6, accent: 0xffd21a, stripe: true },
 ];
 
 // A smooth shape made from cross sections along the car (front to back). Each
@@ -431,12 +431,6 @@ export const CAR_KINDS = {
     front: { x: 1.42, r: 0.35, w: 0.265, z: 0.815 }, rear: { x: -1.48, r: 0.35, w: 0.285, z: 0.81 },
   },
   super: { sx: 1.0, sy: 0.88, sz: 1.06, wing: true },
-  // The rally car: the hatch body on a raised suspension with bigger wheels, a roof scoop, a bar of
-  // driving lamps on the nose and a coat of mud (buildRally).
-  rally: {
-    sx: 0.86, sy: 1.16, sz: 0.97, wing: true, rally: true, lift: 0.11, caliper: "#e0b21c", spokes: 6, wheel: "spoke",
-    front: { x: 1.17, r: 0.385, w: 0.27, z: 0.79 }, rear: { x: -1.22, r: 0.385, w: 0.27, z: 0.79 },
-  },
   // The rear-engine sport has a body of its own (buildRearEngine): a short nose, a long heavy
   // tail, and wider tyres at the back where the weight is.
   rear: {
@@ -473,7 +467,6 @@ export class CarModel {
     this.brakeLight = new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff0a0a, emissiveIntensity: 0.25, roughness: 0.3 });
     this.wheels = [];
     if (k.body === "rearEngine") this.buildRearEngine(); else if (k.body === "saloon") this.buildSaloon(SALOONS[k.shape]); else this.build();
-    if (k.rally) this.buildRally();
     this.buildWheels();
     this.setLivery(livery);
   }
@@ -560,31 +553,6 @@ export class CarModel {
     this.mesh(loft([[2.1, 0.12, 0.575, 0.585, 0, 2], [1.2, 0.14, 0.725, 0.735, 0, 2], [0.88, 0.14, 0.775, 0.785, 0, 2]], 12), accent, 0, 0, 0, this.stripes);
     this.mesh(loft([[0.2, 0.14, 1.195, 1.205, 0, 2], [-0.6, 0.14, 1.22, 1.23, 0, 2], [-1.0, 0.14, 1.12, 1.13, 0, 2]], 12), accent, 0, 0, 0, this.stripes);
     this.mesh(loft([[-1.1, 0.14, 0.9, 0.91, 0, 2], [-1.9, 0.14, 0.92, 0.93, 0, 2], [-2.15, 0.14, 0.86, 0.87, 0, 2]], 12), accent, 0, 0, 0, this.stripes);
-  }
-
-  // The extras of a rally car: a roof scoop, driving lamps on the nose, mud on the sills and
-  // rear, and a raised ride.
-  buildRally() {
-    const { carbon, accent } = this;
-    this.shell.position.y = this.kind.lift;
-    const mud = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 1, metalness: 0 });
-    this.mesh(new THREE.BoxGeometry(0.62, 0.07, 0.42), carbon, -0.05, 1.215, 0);
-    this.mesh(new THREE.BoxGeometry(0.22, 0.1, 0.34), accent, 0.2, 1.235, 0);
-    // A bar of four driving lamps on the bonnet.
-    this.mesh(new THREE.BoxGeometry(0.07, 0.09, 1.04), carbon, 1.96, 0.6, 0);
-    for (const z of [-0.39, -0.13, 0.13, 0.39]) {
-      const lamp = this.mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.08, 20), this.headLamp, 2.0, 0.64, z);
-      lamp.rotation.z = Math.PI / 2;
-      this.mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 20), carbon, 1.97, 0.64, z).rotation.z = Math.PI / 2;
-    }
-    // Mud: spray along the sills and over the tail and the lower doors.
-    for (const s of [-1, 1]) {
-      this.mesh(new THREE.BoxGeometry(2.4, 0.2, 0.04), mud, -0.05, 0.3, s * 0.935);
-      this.mesh(new THREE.BoxGeometry(1.0, 0.16, 0.04), mud, -1.5, 0.52, s * 0.93);
-    }
-    this.mesh(new THREE.BoxGeometry(0.05, 0.26, 1.3), mud, -2.2, 0.42, 0);
-    // Mud flaps behind the rear wheels.
-    for (const s of [-1, 1]) this.mesh(new THREE.BoxGeometry(0.02, 0.2, 0.32), carbon, this.rear.x - this.rear.r - 0.12, 0.2, s * 0.79);
   }
 
   // The skin of a sculpted body, nose to tail, with the wheel arches cut out of it, a rolled

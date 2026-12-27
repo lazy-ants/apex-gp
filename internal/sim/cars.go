@@ -18,21 +18,6 @@ func Cars() []CarSpec {
 		{"rear", "Rear-engine Sport", "A classic rear-engined coupe: huge traction, a light nose, and a tail that swings if you lift mid-corner.", RearEngineParams()},
 		{"ev", "Electric Sedan", "A heavy four-door with hypercar acceleration: all-wheel drive, one speed, silent punch.", ElectricSedanParams()},
 		{"evgt", "Electric GT", "A quick all-wheel-drive electric sports saloon: strong launches, composed in the corners.", ElectricGTParams()},
-		{"rally", "Rally Special", "A compact all-wheel-drive rally car on a raised suspension: it keeps its grip where the road is loose and loves gravel.", RallyParams()},
-	}
-}
-
-// RallyParams: about 1300 kg and 235 kW, all-wheel drive on long-travel suspension and
-// rough-road tyres. On tarmac it is a little behind the road cars; on gravel it loses only a
-// fifth of the penalty the others do.
-func RallyParams() Params {
-	return Params{
-		Name: "Rally special", TopSpeed: 60, ShiftSpeeds: []float64{12, 22, 33, 44, 53}, AWD: 0.5, LooseGrip: 0.8, // six gears
-		RPMLow: 3200, RPMHigh: 7400, WearRate: 2.6e-8, YawDamp: 5200, BrakeDecel: 6.8, PlanGrip: 0.72,
-		Mass: 1300, Iz: 2100, A: 1.2, B: 1.35, CgHeight: 0.56,
-		Cf: 92000, Cr: 105000, Mu: 1.45, Power: 235e3,
-		Drag: 0.46, Down: 0.05, FrontShare: 0.45, BrakeBias: 0.62,
-		DragDRS: 1, DownDRS: 1, RollRes: 14, ReverseSpeed: 12, ReverseAccel: 3.2,
 	}
 }
 

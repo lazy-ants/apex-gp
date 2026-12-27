@@ -39,6 +39,10 @@ jobs:
         run: node scripts/motion-test.mjs
       - name: Results table test
         run: node scripts/standings-test.mjs
+      - name: Frame loop test
+        run: node scripts/loop-test.mjs
+      - name: Pace note icon test
+        run: node scripts/bendicon-test.mjs
       - name: The car bodies build and hold together
         run: node scripts/car-test.mjs
       - name: The page scripts parse

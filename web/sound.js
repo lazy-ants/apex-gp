@@ -48,15 +48,6 @@ export const PROFILES = {
     puff: 0.4, rough: 0.06, jitter: 0.003, bright: 3800, body: [180, 3, 1.0], intake: [900, 1.2, 1.4],
     crackle: 0.25, pop: 420, lope: 14, limHz: 14, turbo: 1, gain: 0.46,
   },
-  // A turbocharged inline four with a short rally exhaust: harder and rawer than the hatch, with
-  // an anti-lag crackle on the overrun and a loud intake.
-  rally: {
-    cyl: 4, fire: even(4, 1), bank: [1, 1], detune: 1, idle: 1000, redline: 7400,
-    pulse: [0.6, 0.4, 0.2, 0.09], ring: 1.8, edge: 6, lump: 0.2, lag: 0,
-    rings: [[95, 1.0, 0.010], [190, 0.8, 0.008], [380, 0.5, 0.006], [760, 0.25, 0.004], [1500, 0.1, 0.003], [2800, 0.04, 0.002]],
-    puff: 0.5, rough: 0.1, jitter: 0.005, bright: 4600, body: [210, 4, 1.0], intake: [1000, 1.1, 2.2],
-    crackle: 1, pop: 460, lope: 16, limHz: 15, turbo: 1.4, gain: 0.5,
-  },
   // A big cross-plane V8 with one bank much louder than the other: deep, lumpy, slow to die away.
   muscle: {
     cyl: 8, fire: CROSS_PLANE, bank: [1, 0.45], detune: 1.07, idle: 750, redline: 6600,

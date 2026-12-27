@@ -37,7 +37,7 @@ function measure(p, rpm, load) {
 }
 const power = (orders, from, to, every = 1) => { let s = 0; for (let h = from; h <= to && h < orders.length; h += every) s += orders[h] ** 2; return s; };
 
-assert.deepEqual(Object.keys(PROFILES).sort(), ["gt", "hatch", "muscle", "rally", "rear", "super"], "one profile per car in the menu");
+assert.deepEqual(Object.keys(PROFILES).sort(), ["gt", "hatch", "muscle", "rear", "super"], "one profile per car in the menu");
 assert.equal(profileFor("no such car"), PROFILES.gt, "an unknown car sounds like the first one");
 assert.deepEqual(ENGINE_LAYERS, layerRevs(PROFILES.gt));
 

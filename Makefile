@@ -33,6 +33,8 @@ smoke: web
 	node scripts/focus-test.mjs
 	node scripts/motion-test.mjs
 	node scripts/standings-test.mjs
+	node scripts/loop-test.mjs
+	node scripts/bendicon-test.mjs
 	node scripts/car-test.mjs
 
 serve: web

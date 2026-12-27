@@ -23,7 +23,7 @@ assert.equal(globalThis.step(1 / 60, 0, 1, 0, false), "{}", "step before newRace
 const list = JSON.parse(globalThis.circuits());
 assert.deepEqual(list.map(c => c.id).slice(0, 3), ["monza", "spa", "interlagos"], "three real-inspired circuits first");
 assert.deepEqual(list.filter(c => c.gravel).map(c => c.id), ["pine"], "the forest stage is the gravel one");
-assert.ok(JSON.parse(globalThis.cars()).some(c => c.id === "rally"), "the rally car is on offer");
+assert.deepEqual(JSON.parse(globalThis.cars()).map(c => c.id), ["rear", "ev", "evgt"], "the menu offers three cars");
 const lengths = new Set();
 for (const c of list) {
   globalThis.newRace(1, 1, c.id);

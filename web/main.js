@@ -9,6 +9,8 @@ import { Drops } from "./drops.js";
 import { focusTarget, tabWithin, ANY } from "./focus.js";
 import { motionScale } from "./motion.js";
 import { standingsRows } from "./standings.js";
+import { simActive } from "./loop.js";
+import { bendIcon } from "./bendicon.js";
 import { loadSky, resetSkies } from "./assets.js";
 import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
 
@@ -147,7 +149,6 @@ async function boot() {
   const fromHash = new URLSearchParams(location.search).get("track");
   // A new visit starts on a random circuit, unless the address asks for one.
   settings.track = circuitList.some(c => c.id === fromHash) ? fromHash : circuitList[Math.floor(Math.random() * circuitList.length)].id;
-  if (isGravel(settings.track)) { settings.car = "rally"; sound.setCar("rally"); } // the forest stage starts with the car made for it
   newRaceNow();
   car = new CarModel(settings.livery, settings.car);
   addHeadlights();
@@ -268,7 +269,6 @@ const isGravel = id => !!(circuitList.find(c => c.id === id) || {}).gravel;
 function chooseTrack(v) {
   if (v === settings.track) return;
   settings.track = v;
-  if (isGravel(v) && settings.car !== "rally") { settings.car = "rally"; store.set("apex-gp-car", "rally"); swapCar(); } // a gravel stage asks for the rally car
   newRaceNow(); buildScene(); showTrackNote();
   if (started) choicesChanged = true; // the race starts again when the pause screen is closed
   refreshChoices();
@@ -651,7 +651,7 @@ function drawMinimap(c, g, others = []) {
   mctx.fillStyle = "#e10600"; mctx.strokeStyle = "#fff"; mctx.lineWidth = 3;
   mctx.beginPath(); mctx.moveTo(11, 0); mctx.lineTo(-8, 8); mctx.lineTo(-8, -8); mctx.closePath(); mctx.fill(); mctx.stroke(); mctx.restore();
 }
-let lastHud = "";
+let lastHud = "", noteIcon = "";
 // The next bend, as a pace note: an arrow, a severity (1 is a hairpin) and the distance.
 function updateNote(v) {
   const el = $("note");
@@ -659,8 +659,8 @@ function updateNote(v) {
   if (!b || (b.severity === 5 && b.distance > 140)) { el.hidden = true; return; }
   el.hidden = false;
   el.className = b.severity <= 2 ? "hard" : b.severity === 3 ? "mid" : "";
-  $("noteArrow").textContent = b.dir === "left" ? "↰" : "↱";
-  $("noteNum").textContent = b.severity;
+  const icon = `${b.dir}${b.severity}`;
+  if (icon !== noteIcon) { noteIcon = icon; $("noteArrow").innerHTML = bendIcon(b.dir, b.severity); }
   $("noteDist").textContent = b.distance < 15 ? "" : `${Math.round(b.distance / 10) * 10} m`;
 }
 // The table of the whole field in the results, refreshed while cars are still crossing the line.
@@ -732,7 +732,7 @@ function frame(now) {
   pollGamepadMenu();
   if (!world || contextLost) return;
   const dt = Math.min((now - last) / 1000 || 0, 0.1); last = now;
-  const active = started && running && !paused && !portrait.matches;
+  const active = simActive({ started, running, paused, portrait: portrait.matches, phase: cur && cur.phase });
   if (active) {
     acc += dt;
     let n = 0;
