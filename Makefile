@@ -30,6 +30,7 @@ smoke: web
 	node scripts/notes-test.mjs
 	node scripts/drops-test.mjs
 	node scripts/a11y-test.mjs
+	node scripts/focus-test.mjs
 	node scripts/car-test.mjs
 
 serve: web

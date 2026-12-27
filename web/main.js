@@ -6,6 +6,7 @@ import { Effects } from "./fx.js";
 import { Sound } from "./sound.js";
 import { Post } from "./post.js";
 import { Drops } from "./drops.js";
+import { focusTarget } from "./focus.js";
 import { loadSky, resetSkies } from "./assets.js";
 import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
 
@@ -35,6 +36,27 @@ const settings = {
   track: store.get("apex-gp-track") || "monza",
 };
 let circuitList = [];
+
+// Keyboard and screen reader users: when a dialog opens, the focus moves to its main button, and
+// goes back to where it was when the dialog closes.
+{
+  const before = new Map();
+  const watch = new MutationObserver(list => {
+    for (const rec of list) {
+      const el = rec.target;
+      if (!el.classList.contains("overlay")) continue;
+      if (!el.hidden) {
+        if (!before.has(el)) before.set(el, document.activeElement);
+        // After the frame, so that the button is visible and enabled when it gets the focus.
+        requestAnimationFrame(() => { if (!el.hidden) focusTarget(el)?.focus({ preventScroll: true }); });
+      } else if (before.has(el)) {
+        const back = before.get(el); before.delete(el);
+        if (back && back.isConnected && !back.hidden && typeof back.focus === "function") back.focus({ preventScroll: true });
+      }
+    }
+  });
+  document.querySelectorAll(".overlay").forEach(o => watch.observe(o, { attributes: true, attributeFilter: ["hidden"] }));
+}
 
 // ---- the page and the renderer ---------------------------------------------
 const canvas = $("view");
@@ -130,7 +152,7 @@ async function boot() {
   buildScene();
   resize();
   buildMenu();
-  const go_ = $("go"); go_.disabled = false; go_.textContent = "Start the race";
+  const go_ = $("go"); go_.disabled = false; go_.textContent = "Start the race"; go_.focus({ preventScroll: true });
   requestAnimationFrame(frame);
   preloadSkies();
 }
