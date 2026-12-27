@@ -17,7 +17,7 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #0b0e14; color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
   canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  canvas#lines { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  canvas#lines, canvas#drops { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .45) 100%); }
   #hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
   #hud[hidden] { display: none; }
@@ -104,6 +104,7 @@
 <body>
 <canvas id="view"></canvas>
 <canvas id="lines"></canvas>
+<canvas id="drops"></canvas>
 
 <div id="hud" hidden>
   <div id="lapbox" class="panel">

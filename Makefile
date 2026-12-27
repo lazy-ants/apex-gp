@@ -28,6 +28,7 @@ smoke: web
 	node scripts/sound-test.mjs
 	node scripts/records-test.mjs
 	node scripts/notes-test.mjs
+	node scripts/drops-test.mjs
 	node scripts/car-test.mjs
 
 serve: web

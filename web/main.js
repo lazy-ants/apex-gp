@@ -5,6 +5,7 @@ import { CarModel, LIVERIES } from "./car.js";
 import { Effects } from "./fx.js";
 import { Sound } from "./sound.js";
 import { Post } from "./post.js";
+import { Drops } from "./drops.js";
 import { loadSky } from "./assets.js";
 import { addLap, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
 
@@ -67,6 +68,7 @@ function resize() {
   post.setSize(ds.x, ds.y);
   camera.aspect = W / H; camera.updateProjectionMatrix();
   const lines = $("lines"); lines.width = W; lines.height = H;
+  const dropsCanvas = $("drops"); dropsCanvas.width = W; dropsCanvas.height = H;
   if (fx) fx.resize(H * renderer.getPixelRatio());
 }
 
@@ -638,6 +640,8 @@ function updateHud(v) {
   $("lights").classList.toggle("show", v.lights > 0);
   drawMinimap(c, v.ghost ? { X: v.ghost.x, Y: v.ghost.y } : null, v.rivals || []);
 }
+const dropsCtx = $("drops").getContext("2d");
+const lensDrops = new Drops();
 const linesCtx = $("lines").getContext("2d");
 function speedLines(c, t) {
   const w = $("lines").width, h = $("lines").height;
@@ -700,6 +704,10 @@ function frame(now) {
   fx.rain.update(camera.position, now / 1000, !!world.rainOn, world.nightMode);
   fx.motes.update(camera.position, Math.min(dt, 0.1), now / 1000, world.nightMode);
   post.render(world.scene, camera, { speed: c.speed, time: now / 1000, dof: post.useFx ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
+  if (post.useFx) {
+    lensDrops.step(Math.min(dt, 0.1), !!world.rainOn && !paused, c.speed);
+    lensDrops.draw(dropsCtx, $("drops").width, $("drops").height);
+  }
   watchFrameRate(now, active);
   if (started && !paused) { updateHud(cur); speedLines(c, now / 1000); }
   sound.update(c, active && cur.phase !== "ready");
