@@ -487,6 +487,7 @@ export class World {
       (r() < 0.8 ? pines : broad).push([x, y, 1.1 + r() * 0.8, r()]);
     }
     if (!cached) World.spots.set(spotKey, { pines, broad });
+    if (this.tv.gravel) this.buildTrunks(pines);
     // Trees are two crossed, upright pictures each, drawn once on a canvas: conifers
     // and broad-leaved trees in a few shades. Cheap enough for thousands of them.
     const sprites = [this.treeSprite(0, 41), this.treeSprite(0, 42), this.treeSprite(1, 43), this.treeSprite(1, 44)];
@@ -516,6 +517,33 @@ export class World {
     });
   }
 
+  // Real trunks, with a photographed bark, for the conifers closest to the road of a forest stage;
+  // the painted trees stand behind and above them.
+  buildTrunks(pines) {
+    const n = this.pts.length, near = this.tv.wall + 24;
+    const mine = pines.filter(([x, y]) => {
+      for (let j = 0; j < n; j += 2) if (Math.hypot(this.pts[j].x - x, this.pts[j].y - y) < near) return true;
+      return false;
+    });
+    if (!mine.length) return;
+    const geo = new THREE.CylinderGeometry(0.16, 0.34, 1, 10, 1, true);
+    geo.translate(0, 0.5, 0);
+    const rep = [3, 6];
+    const mat = new THREE.MeshStandardMaterial({
+      map: surface("pine-bark-diff", { colour: true, repeat: rep }), normalMap: surface("pine-bark-nor_gl", { repeat: rep }),
+      roughnessMap: surface("pine-bark-rough", { repeat: rep }), roughness: 1, color: 0xd2baa4,
+    });
+    const mesh = new THREE.InstancedMesh(geo, mat, mine.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    mine.forEach(([x, y, sc, v], i) => {
+      const h = 9 + 7 * v * sc, w = 1.0 + 0.6 * sc;
+      m.compose(toScene(x, y, 0), q.identity(), s.set(w, h, w));
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
+    this.scene.add(mesh);
+  }
+
   // Ferns, shrubs and mossy rocks between the barrier and the trees of a forest stage.
   buildUndergrowth() {
     const r = rng(23), n = this.pts.length, wall = this.tv.wall;
@@ -532,7 +560,7 @@ export class World {
       }
     }
     // The models arrive a moment after the scene: a failure leaves the forest without them.
-    const hs = { fern_02: 1.4, shrub_04: 2.2, rock_moss_set_01: 1.6 };
+    const hs = { fern_02: 1.4, shrub_04: 2.2, rock_moss_set_01: 0.9 };
     for (const name in spots) {
       scatter(this.scene, name, hs[name], spots[name]).catch(e => console.warn(`prop ${name}:`, e.message));
     }
