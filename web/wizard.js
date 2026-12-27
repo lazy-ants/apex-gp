@@ -4,11 +4,11 @@
 // No browser is needed, so the rules are tested in Node.
 export const STEPS = [
   { id: "track", label: "Track", rows: 1 },
-  { id: "car", label: "Car", rows: 1 },
+  { id: "car", label: "Car", rows: 2 },                                      // the car, its paint,
   { id: "rivals", label: "Rivals", rows: 1 },
   { id: "pace", label: "Pace", rows: 1, skip: ctx => ctx.rivals === 0 }, // no rivals, no pace to set
   { id: "laps", label: "Laps", rows: 1 },
-  { id: "look", label: "Look", rows: 3 },                                  // light, quality, paint
+  { id: "look", label: "Look", rows: 2 },                                  // light, quality
   { id: "start", label: "Start", rows: 1 },
 ];
 

@@ -27,15 +27,19 @@ assert.deepEqual(r.state, { step: "car", row: 0 });
 assert.deepEqual(wizardKey({ step: "track", row: 0 }, "ArrowLeft", ctx).action, { type: "change", step: "track", row: 0, dir: -1 });
 assert.equal(wizardKey({ step: "start", row: 0 }, "ArrowLeft", ctx).action, null, "nothing to change on the last step");
 
-// The look step has three rows (light, quality, paint): up and down move between them, then on.
-r = press({ step: "look", row: 0 }, ["ArrowDown"]);
-assert.deepEqual(r.state, { step: "look", row: 1 });
-r = press(r.state, ["ArrowRight"]);
-assert.deepEqual(r.action, { type: "change", step: "look", row: 1, dir: 1 }, "the change belongs to the row in focus");
-r = press({ step: "look", row: 0 }, ["ArrowDown", "ArrowDown", "ArrowDown"]);
+// The car step has two rows (the car, its paint) and the look step two (light, quality): up and down
+// move between the rows, and past the last row on to the next step.
+r = press({ step: "car", row: 0 }, ["ArrowDown", "ArrowRight"]);
+assert.deepEqual(r.state, { step: "car", row: 1 });
+assert.deepEqual(r.action, { type: "change", step: "car", row: 1, dir: 1 }, "the change belongs to the row in focus");
+r = press({ step: "car", row: 0 }, ["ArrowDown", "ArrowDown"]);
+assert.deepEqual(r.state, { step: "rivals", row: 0 }, "down past the paint goes to the next step");
+r = press({ step: "look", row: 0 }, ["ArrowDown", "ArrowDown"]);
 assert.deepEqual(r.state, { step: "start", row: 0 }, "down past the last row goes to the next step");
 r = press({ step: "look", row: 0 }, ["ArrowUp"]);
 assert.deepEqual(r.state, { step: "laps", row: 0 }, "up from the first row goes to the previous step");
+r = press({ step: "rivals", row: 0 }, ["ArrowUp"]);
+assert.deepEqual(r.state, { step: "car", row: 0 }, "and arrives at the first row of that step");
 
 // Without rivals there is no pace to choose, and the step is skipped both ways.
 const none = { rivals: 0 };

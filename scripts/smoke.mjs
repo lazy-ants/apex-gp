@@ -1,7 +1,7 @@
 // Loads the built game.wasm in Node and drives a short race through the same
 // functions the page uses. It catches a broken build or a changed JSON shape
 // that the Go unit tests cannot see.
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
@@ -24,9 +24,6 @@ const list = JSON.parse(globalThis.circuits());
 assert.deepEqual(list.map(c => c.id).slice(0, 3), ["monza", "spa", "interlagos"], "three real-inspired circuits first");
 assert.deepEqual(list.filter(c => c.gravel).map(c => c.id), ["pine"], "the forest stage is the gravel one");
 assert.deepEqual(JSON.parse(globalThis.cars()).map(c => c.id), ["rear", "ev", "evgt"], "the menu offers three cars");
-// The start screen shows a picture of every car (the tracks are drawn as maps).
-const web = join(dirname(fileURLToPath(import.meta.url)), "..", "web");
-for (const c of JSON.parse(globalThis.cars())) assert.ok(existsSync(join(web, "assets", "previews", `car-${c.id}.jpg`)), `a picture of the car ${c.id}`);
 const lengths = new Set();
 for (const c of list) {
   globalThis.newRace(1, 1, c.id);

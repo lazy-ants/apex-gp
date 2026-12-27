@@ -95,10 +95,10 @@ let W = 0, H = 0;
 // cannot keep up, so a slow machine settles on something smooth instead of stuttering.
 const QUALITY = [
   { name: "High", ratio: 2, fx: true, shadow: 2048 },
-  { name: "Balanced", ratio: 1.5, fx: true, shadow: 2048 },
   { name: "Medium", ratio: 1.25, fx: false, shadow: 1024 },
   { name: "Low", ratio: 1, fx: false, shadow: 1024 },
 ];
+if (settings.quality !== "auto" && !QUALITY[+settings.quality]) settings.quality = "auto"; // a saved level that no longer exists
 let qLevel = 0, qAuto = true, frameMs = 16.7, qTimer = 0, qBad = 0, qHold = 0;
 function applyQuality() {
   const q = QUALITY[qLevel];
@@ -128,8 +128,6 @@ let cur = null, prev = null, running = false, paused = false, started = false;
 let seed = 1;
 const keys = new Set();
 const pad = { left: false, right: false, gas: false, brake: false, hb: false };
-// ?shot=<seconds>[&dist=<metres>] freezes the intro camera at one point of its orbit; it is how the menu pictures are taken (see the README).
-const shotQuery = new URLSearchParams(location.search), shotT = shotQuery.has("shot") ? Number(shotQuery.get("shot")) || 0 : null, shotDist = Number(shotQuery.get("dist")) || 8.5;
 let camMode = 0, camHeading = 0, camPos = new THREE.Vector3(), shake = 0, introT = 0, msgTimer = 0;
 let lapTimes = [], bestEver = 0;
 let dofNow = 0; const focusPoint = new THREE.Vector3();
@@ -172,14 +170,14 @@ async function boot() {
 // the ghost and the effects move over to it.
 function buildScene() {
   if (world) {
-    world.scene.remove(car.root, ghost.root);
+    car.root.removeFromParent(); ghost.root.removeFromParent();
     for (const r of rivalModels) world.scene.remove(r.root); // the models are kept for the next scene
     world.dispose();
   }
   miniBounds = null;
   world = new World(renderer, tv);
   world.setShadowSize(QUALITY[qLevel].shadow);
-  world.scene.add(car.root, ghost.root);
+  (studioOn ? studio : world.scene).add(car.root); world.scene.add(ghost.root);
   rivalModels = []; syncRivals();
   fx = new Effects(world.scene);
   world.setTime(settings.time);
@@ -192,10 +190,9 @@ function buildScene() {
 // things around.
 async function preloadEverything(report) {
   const skies = [...new Set(Object.keys(TIMES).map(n => TIMES[n].skyFrom || n))];
-  const pics = carList.map(c => `assets/previews/car-${c.id}.jpg`);
   const jobs = [
     ...skies.map(name => () => loadSky(name, renderer)),
-    () => preloadImages([...SURFACE_URLS, ...pics]),
+    () => preloadImages(SURFACE_URLS),
     () => preloadProps(),
     ...carList.flatMap(c => [() => pooledCar(c.id, settings.livery), () => pooledGhost(c.id), ...[0, 1, 2].map(i => () => pooledRival(i, c.id))]),
   ];
@@ -364,14 +361,13 @@ function nextValue(list, current, dir) {
 function applyChange(a) {
   const pickFrom = (list, current, set) => { const v = nextValue(list, current, a.dir); set(v); return v; };
   if (a.step === "track") chooseTrack(nextValue(circuitList.map(c => [c.id]), settings.track, a.dir));
-  else if (a.step === "car") chooseCar(nextValue(carList.map(c => [c.id]), settings.car, a.dir));
+  else if (a.step === "car") { if (a.row === 0) chooseCar(nextValue(carList.map(c => [c.id]), settings.car, a.dir)); else pickFrom(LIVERY_LIST(), settings.livery, setLivery); }
   else if (a.step === "rivals") pickFrom(RIVALS, settings.rivals, setRivals);
   else if (a.step === "pace") pickFrom(PACES, settings.pace, setPace);
   else if (a.step === "laps") pickFrom(LAPS, settings.laps, setLaps);
   else if (a.step === "look") {
     if (a.row === 0) pickFrom(TIME_LIST(), settings.time, setTime);
-    else if (a.row === 1) pickFrom(QUALITY_LIST(), settings.quality, setQuality);
-    else pickFrom(LIVERY_LIST(), settings.livery, setLivery);
+    else pickFrom(QUALITY_LIST(), settings.quality, setQuality);
   }
   buildMenu();
 }
@@ -390,7 +386,8 @@ function renderWizard() {
     tabs.appendChild(b);
   });
   for (const sec of document.querySelectorAll("#menu .step")) sec.hidden = sec.dataset.step !== wiz.step;
-  document.querySelectorAll("#menu .lookrow").forEach(r => r.classList.toggle("kf", wiz.step === "look" && +r.dataset.row === wiz.row));
+  document.querySelectorAll("#menu .steprow").forEach(r => r.classList.toggle("kf", r.closest(".step").dataset.step === wiz.step && +r.dataset.row === wiz.row));
+  setStudio(wiz.step === "car");
   const last = at === steps.length - 1;
   $("stepBack").hidden = at === 0;
   if (!$("go").disabled || $("go").textContent !== "Loading…") $("go").textContent = last ? "Start the race" : "Next ▸";
@@ -430,27 +427,21 @@ function drawTrackMap(info) {
   const k = Math.min(n - 2, Math.max(2, Math.round(n * 0.02))), ax = X(k), ay = Y(k), bx = X(k + 1) - ax, by = Y(k + 1) - ay, bl = Math.hypot(bx, by) || 1, ux = bx / bl, uy = by / bl;
   g.fillStyle = "#e10600"; g.beginPath(); g.moveTo(ax + ux * 14, ay + uy * 14); g.lineTo(ax - ux * 8 - uy * 10, ay - uy * 8 + ux * 10); g.lineTo(ax - ux * 8 + uy * 10, ay - uy * 8 - ux * 10); g.closePath(); g.fill();
 }
-// The picture of a car; a missing file just hides the frame.
-function shotOf(elId, kind, id) { // a track gets a map instead (drawTrackMap)
-  const img = $(elId);
-  img.onerror = () => { img.hidden = true; }; img.onload = () => { img.hidden = false; };
-  if (id) { img.alt = `${kind} preview`; img.src = `assets/previews/${kind}-${id}.jpg`; }
-}
 const carInfo = () => carList.find(x => x.id === settings.car) || {};
 function showCarNote() {
   const c = carList.find(x => x.id === settings.car);
-  $("carName").textContent = c ? c.name : ""; shotOf("carShot", "car", c && c.id);
+  $("carName").textContent = c ? c.name : "";
   $("carNote").textContent = c ? `${c.blurb} ${c.electric ? "One speed." : c.gears + " gears."}` : "";
 }
 // A new car means new physics and a new body: restart the race with it and swap in its model.
 function swapCar() {
   newRaceNow();
-  world.scene.remove(car.root, ghost.root);
+  car.root.removeFromParent(); ghost.root.removeFromParent();
   sound.setCar(settings.car);
   car = pooledCar(settings.car, settings.livery);
   ghost = pooledGhost(settings.car);
   addHeadlights();
-  world.scene.add(car.root, ghost.root);
+  (studioOn ? studio : world.scene).add(car.root); world.scene.add(ghost.root);
   applyNight();
   showCarNote();
 }
@@ -462,6 +453,7 @@ function showTrackNote() {
 function applyNight() { for (const l of car.lights) l.intensity = world.nightMode ? 1800 : 0; }
 
 function startRace() {
+  setStudio(false);
   sound.start();
   if (touchUI) { lockLandscape(); if (canFull && !isFull()) toggleFull(); }
   $("menu").hidden = true; $("results").hidden = true; $("hud").hidden = false;
@@ -622,6 +614,38 @@ $("pauseMenu").onclick = toMenu; $("resultsMenu").onclick = toMenu; $("pauseRest
 for (const [id, fn] of [["trackPrev", () => chooseTrack(cycle(circuitList, settings.track, -1))], ["trackNext", () => chooseTrack(cycle(circuitList, settings.track, 1))], ["carPrev", () => chooseCar(cycle(carList, settings.car, -1))], ["carNext", () => chooseCar(cycle(carList, settings.car, 1))]]) $(id).onclick = fn;
 addEventListener("resize", resize);
 
+// ---- the car studio -----------------------------------------------------------------------------
+// On the Car step the car stands alone on a plain floor and turns slowly, so its paint is judged without a
+// circuit behind it. The card moves to the left and the car is shown in the free part on the right.
+const studio = new THREE.Scene();
+studio.background = new THREE.Color(0x0c0f17);
+studio.fog = new THREE.Fog(0x0c0f17, 8, 15);
+{
+  const floor = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 0.02, 64), new THREE.MeshStandardMaterial({ color: 0x232b3d, roughness: 0.5, metalness: 0.1 }));
+  floor.position.y = -0.01;
+  const key = new THREE.DirectionalLight(0xffffff, 5.5); key.position.set(4, 6, 3);
+  const rim = new THREE.DirectionalLight(0xb4c8ff, 2.4); rim.position.set(-5, 3, -4);
+  studio.add(floor, new THREE.HemisphereLight(0xdfe8ff, 0x2a3040, 2.2), key, rim);
+}
+let studioOn = false, studioT = 0;
+function setStudio(on) {
+  if (on === studioOn || !world || !car) return;
+  studioOn = on;
+  car.root.removeFromParent();
+  (on ? studio : world.scene).add(car.root);
+  $("menu").classList.toggle("studio", on);
+  if (!on) camera.clearViewOffset();
+}
+function studioCamera(dt) {
+  studioT += dt;
+  studio.environment = world.scene.environment; // the reflections of the sky the player chose
+  car.root.position.set(0, 0, 0); car.root.rotation.y = studioT * 0.45;
+  camera.fov = 34; camera.position.set(7.4, 1.8, 4.0); camera.lookAt(0, 0.6, 0);
+  const card = $("menu").querySelector(".card"), shift = W > 760 ? card.offsetWidth / 2 + 10 : 0; // keep the car out from under the card
+  camera.setViewOffset(W, H, -shift, 0, W, H);
+  camera.updateProjectionMatrix();
+}
+
 // ---- the camera --------------------------------------------------------------------
 const UP = new THREE.Vector3(0, 1, 0);
 function updateCamera(dt, c, alpha) {
@@ -630,9 +654,9 @@ function updateCamera(dt, c, alpha) {
   const speedK = clamp(c.speed / 95, 0, 1);
   let fov = 60 + speedK * 20;
   if (!started || cur.phase === "ready") {
-    introT = shotT !== null ? shotT : introT + dt;
+    introT += dt;
     const a = introT * 0.35 + 0.8;
-    camera.position.set(pos.x + Math.cos(a) * shotDist, (shotT !== null ? 1.5 : 2.1) + Math.sin(introT * 0.5) * 0.4, pos.z + Math.sin(a) * shotDist);
+    camera.position.set(pos.x + Math.cos(a) * 8.5, 2.1 + Math.sin(introT * 0.5) * 0.4, pos.z + Math.sin(a) * 8.5);
     camera.lookAt(pos.x, 0.55, pos.z);
     camHeading = c.heading; camPos.copy(camera.position);
     fov = 50;
@@ -892,14 +916,14 @@ function frame(now) {
   } else ghost.root.visible = false;
   if (active) emitEffects(dt, c);
   if (!paused) fx.update(dt);
-  updateCamera(dt, c, a);
+  if (studioOn) studioCamera(dt); else updateCamera(dt, c, a);
   // A shallow depth of field in the intro and on the pause and results screens, a hint of it
   // while racing; the car is the point of focus.
-  const cinematic = shotT === null && (!started || cur.phase === "ready" || paused || !$("results").hidden);
+  const cinematic = !started || cur.phase === "ready" || paused || !$("results").hidden;
   dofNow += ((cinematic ? 0.011 : 0.0016) - dofNow) * (1 - Math.exp(-dt * 3));
   focusPoint.set(pos.x, 0.7, pos.z).project(camera);
   fx.rain.update(camera.position, now / 1000, !!world.rainOn, world.nightMode);
-  post.render(world.scene, camera, { speed: c.speed * motion.speedBlur, time: now / 1000, dof: post.useFx ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
+  post.render(studioOn ? studio : world.scene, camera, { speed: c.speed * motion.speedBlur, time: now / 1000, dof: post.useFx && !studioOn ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
   if (post.useFx) {
     lensDrops.step(Math.min(dt, 0.1), !!world.rainOn && !paused, c.speed);
     lensDrops.draw(dropsCtx, $("drops").width, $("drops").height);
