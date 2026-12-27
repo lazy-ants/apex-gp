@@ -31,6 +31,8 @@ jobs:
         run: node scripts/notes-test.mjs
       - name: Lens drops test
         run: node scripts/drops-test.mjs
+      - name: Accessibility test
+        run: node scripts/a11y-test.mjs
       - name: The car bodies build and hold together
         run: node scripts/car-test.mjs
       - name: The page scripts parse

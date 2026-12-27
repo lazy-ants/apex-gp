@@ -102,9 +102,9 @@
 </style>
 </head>
 <body>
-<canvas id="view"></canvas>
-<canvas id="lines"></canvas>
-<canvas id="drops"></canvas>
+<canvas id="view" aria-hidden="true"></canvas>
+<canvas id="lines" aria-hidden="true"></canvas>
+<canvas id="drops" aria-hidden="true"></canvas>
 
 <div id="hud" hidden>
   <div id="lapbox" class="panel">
@@ -115,7 +115,7 @@
     <div id="sectors"><i></i><i></i><i></i></div>
   </div>
   <div id="delta"><div id="deltabar"><span id="deltafill"></span></div><b id="deltanum"></b></div>
-  <canvas id="minimap" width="336" height="336"></canvas>
+  <canvas id="minimap" width="336" height="336" role="img" aria-label="Map of the circuit with your car and the rivals"></canvas>
   <div id="lights"><i></i><i></i><i></i><i></i><i></i></div>
   <div id="place" hidden></div>
   <div id="msg"></div>
@@ -132,7 +132,7 @@
   <div class="pbtn" id="hbBtn">HAND</div><div class="pbtn" id="brake">BRAKE</div><div class="pbtn" id="gas">GAS</div>
   <div class="pbtn top" id="pauseBtn">⏸</div><div class="pbtn top" id="muteBtn">🔊</div><div class="pbtn top" id="camBtn">🎥</div><div class="pbtn top" id="fsBtn">⛶</div>
 </div>
-<div class="overlay" id="menu">
+<div class="overlay" id="menu" role="dialog" aria-modal="true" aria-label="Apex GP menu">
   <div class="card">
     <h1>APEX <span>GP</span></h1>
     <p>A 3D track-day game for a modern sports coupe. Set a lap, then beat your own ghost.</p>
@@ -159,14 +159,14 @@
     <div id="build">build dev</div>
   </div>
 </div>
-<div class="overlay" id="lost" hidden style="z-index:40"><div class="card"><h1>Graphics reset</h1><p class="more">The browser took the graphics card away for a moment. The picture comes back by itself; the race is paused.</p></div></div>
-<div class="overlay" id="pause" hidden><div class="card"><h1>Paused</h1>
-  <div class="pick"><button class="chip" id="trackPrev">◀</button><span>Track: <b id="pauseTrack"></b></span><button class="chip" id="trackNext">▶</button></div>
-  <div class="pick"><button class="chip" id="carPrev">▲</button><span>Car: <b id="pauseCar"></b></span><button class="chip" id="carNext">▼</button></div>
+<div class="overlay" id="lost" hidden style="z-index:40" role="alertdialog" aria-modal="true" aria-label="Graphics reset"><div class="card"><h1>Graphics reset</h1><p class="more">The browser took the graphics card away for a moment. The picture comes back by itself; the race is paused.</p></div></div>
+<div class="overlay" id="pause" hidden role="dialog" aria-modal="true" aria-label="Paused"><div class="card"><h1>Paused</h1>
+  <div class="pick"><button class="chip" id="trackPrev" aria-label="Previous track">◀</button><span>Track: <b id="pauseTrack"></b></span><button class="chip" id="trackNext" aria-label="Next track">▶</button></div>
+  <div class="pick"><button class="chip" id="carPrev" aria-label="Previous car">▲</button><span>Car: <b id="pauseCar"></b></span><button class="chip" id="carNext" aria-label="Next car">▼</button></div>
   <p class="more">Left and right change the track, up and down change the car. The race starts again.</p>
   <button class="go" id="resume">Resume</button><button class="link" id="pauseRestart">Restart</button><button class="link" id="pauseMenu">Back to the menu</button></div></div>
-<div class="overlay" id="results" hidden><div class="card"><h1>Chequered <span>flag</span></h1><div id="resultBody"></div><button class="go" id="again">Race again</button><button class="link" id="resultsMenu">Back to the menu</button></div></div>
-<div class="overlay" id="iosHelp" hidden>
+<div class="overlay" id="results" hidden role="dialog" aria-modal="true" aria-label="Race results"><div class="card"><h1>Chequered <span>flag</span></h1><div id="resultBody"></div><button class="go" id="again">Race again</button><button class="link" id="resultsMenu">Back to the menu</button></div></div>
+<div class="overlay" id="iosHelp" hidden role="dialog" aria-modal="true" aria-label="Play in full screen on iPhone">
   <div class="card">
     <h1>Full screen on iPhone</h1>
     <p>1. Tap <kbd>Share</kbd> in Safari. In landscape it is in the <kbd>⋯</kbd> menu.</p>

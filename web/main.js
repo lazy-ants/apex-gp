@@ -228,7 +228,7 @@ function chips(host, items, selected, onPick) {
   host.innerHTML = "";
   items.forEach(([value, label]) => {
     const b = document.createElement("button");
-    b.className = "chip" + (value === selected ? " sel" : ""); b.textContent = label;
+    b.className = "chip" + (value === selected ? " sel" : ""); b.textContent = label; b.setAttribute("aria-pressed", String(value === selected));
     b.onclick = () => { onPick(value); chips(host, items, value, onPick); };
     host.appendChild(b);
   });
