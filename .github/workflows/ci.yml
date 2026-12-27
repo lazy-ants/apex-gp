@@ -29,6 +29,8 @@ jobs:
         run: node scripts/records-test.mjs
       - name: Pace notes test
         run: node scripts/notes-test.mjs
+      - name: Test the braking boards
+        run: node scripts/boards-test.mjs
       - name: Lens drops test
         run: node scripts/drops-test.mjs
       - name: Accessibility test

@@ -1,6 +1,7 @@
 // The world around the circuit: ground, road, kerbs, barriers, stands, the
 // start gantry, trees, hills and the sky. Everything is built in code.
 import * as THREE from "./vendor/three.min.js";
+import { BOARD_DISTANCES, brakingBoards } from "./boards.js";
 import { surface, loadSky, peekSky } from "./assets.js";
 import { scatter, PROP_HEIGHTS } from "./props.js";
 
@@ -65,6 +66,7 @@ export class World {
     this.buildGantry();
     this.buildTrees();
     if (this.tv.gravel) { this.buildUndergrowth(); this.buildRoadsidePosts(); }
+    this.buildBrakingBoards();
     this.buildLamps();
     this.buildSky();
     this.timeName = "";
@@ -252,6 +254,46 @@ export class World {
       });
       mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
       this.scene.add(mesh);
+    }
+  }
+
+  // The 100 m and 50 m boards before every bend that needs braking, with an arrow the way it goes.
+  buildBrakingBoards() {
+    const W = 3.4, H = 2.6, LEGS = 0.8;
+    const face = (metres, dir) => canvasTexture(256, 192, (g, w, h) => {
+      g.fillStyle = "#f7f7f2"; g.fillRect(0, 0, w, h);
+      g.strokeStyle = "#d11a12"; g.lineWidth = 14; g.strokeRect(7, 7, w - 14, h - 14);
+      g.fillStyle = "#14161c"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = "900 104px system-ui, sans-serif"; g.fillText(String(metres), w / 2, 68);
+      g.save(); g.translate(w / 2, 142); if (dir === "left") g.scale(-1, 1);
+      g.fillStyle = "#d11a12"; g.fillRect(-62, -10, 84, 20);
+      g.beginPath(); g.moveTo(16, -30); g.lineTo(66, 0); g.lineTo(16, 30); g.fill();
+      g.restore();
+    }, false);
+    const boards = brakingBoards(this.tv.kappa, this.tv.step);
+    if (!boards.length) return;
+    const off = this.tv.halfWidth + (this.tv.gravel ? 2.2 : 3.2); // past the kerb and well before the barrier
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const place = (geo, mat, list) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((b, j) => {
+        const t = this.tan[b.i];
+        m.compose(this.edge(b.i, b.side * off, 0), q.setFromAxisAngle(up, Math.atan2(-t.x, t.y)), one); // facing the cars that come
+        mesh.setMatrixAt(j, m);
+      });
+      mesh.frustumCulled = false; mesh.castShadow = true;
+      this.scene.add(mesh);
+    };
+    const steel = new THREE.MeshStandardMaterial({ color: 0x3a3f49, roughness: 0.6 });
+    place(new THREE.BoxGeometry(W, H, 0.06).translate(0, LEGS + H / 2, -0.04), steel, boards);
+    for (const x of [-1.2, 1.2]) place(new THREE.BoxGeometry(0.09, LEGS, 0.09).translate(x, LEGS / 2, -0.04), steel, boards);
+    for (const metres of BOARD_DISTANCES) for (const dir of ["left", "right"]) {
+      const list = boards.filter(b => b.metres === metres && b.dir === dir);
+      if (!list.length) continue;
+      const map = face(metres, dir);
+      // Matt and a little grey: a bright white sheet floods the glow at night and the figures drown in it.
+      const mat = new THREE.MeshStandardMaterial({ map, color: 0xb4b4b4, roughness: 1, envMapIntensity: 0.4 });
+      place(new THREE.PlaneGeometry(W, H).translate(0, LEGS + H / 2, 0), mat, list);
     }
   }
 

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
+import { brakingBoards } from "../web/boards.js";
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 await import(join(dist, "wasm_exec.js"));
@@ -30,6 +31,8 @@ for (const c of list) {
   const t = JSON.parse(globalThis.track());
   assert.ok(t.length > 2500, `${c.id} has a real length`);
   lengths.add(Math.round(t.length));
+  const boards = brakingBoards(t.kappa, t.step);
+  assert.ok(boards.length >= 4, `${c.id} has braking boards (${boards.length})`);
 }
 assert.equal(lengths.size, list.length, "every circuit is a different track");
 
