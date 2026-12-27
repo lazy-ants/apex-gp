@@ -192,6 +192,7 @@ export class World {
     marks.receiveShadow = true; if (!this.tv.gravel) this.scene.add(marks); // no white lines on a gravel stage
     road.receiveShadow = true; this.scene.add(road);
     this.road = road;
+    if (this.tv.gravel) this.buildRuts();
     // Mown run-off on both sides, from the kerb to the barrier.
     for (const [a, b] of [[hw + kerb, wall - 0.3], [-(wall - 0.3), -(hw + kerb)]]) {
       this.runoffMat ??= this.tv.gravel
@@ -206,6 +207,43 @@ export class World {
     line.rotation.set(-Math.PI / 2, Math.atan2(this.tan[0].y, this.tan[0].x), 0);
     line.position.copy(toScene(this.pts[0].x, this.pts[0].y, 0.035));
     line.receiveShadow = true; this.scene.add(line);
+  }
+
+  // Wheel ruts and glossy puddles laid over the gravel as a transparent decal, 60 m of pattern repeated.
+  buildRuts() {
+    const n = this.pts.length, hw = this.tv.halfWidth;
+    const tex = canvasTexture(256, 1024, (g, w, h) => {
+      const r = rng(77);
+      g.clearRect(0, 0, w, h);
+      // Two ruts that wander a little, darker where the ground is churned.
+      for (const u0 of [0.31, 0.69]) {
+        let ph = r() * 6;
+        for (let y = 0; y < h; y += 4) {
+          ph += (r() - 0.5) * 0.25;
+          const x = (u0 + Math.sin(y / 90 + ph) * 0.025) * w;
+          const grad = g.createLinearGradient(x - 20, 0, x + 20, 0);
+          grad.addColorStop(0, "rgba(20,18,14,0)"); grad.addColorStop(0.5, "rgba(20,18,14,0.42)"); grad.addColorStop(1, "rgba(20,18,14,0)");
+          g.fillStyle = grad; g.fillRect(x - 20, y, 40, 4);
+        }
+      }
+      // Puddles in the ruts and a few across the road: dark, hard-edged.
+      for (let i = 0; i < 11; i++) {
+        const u = r() < 0.7 ? (r() < 0.5 ? 0.31 : 0.69) + (r() - 0.5) * 0.06 : 0.2 + r() * 0.6;
+        const cx = u * w, cy = r() * h, rx = 12 + r() * 20, ry = 34 + r() * 70;
+        for (const wrap of [-h, 0, h]) {
+          g.fillStyle = "rgba(24,28,32,0.88)";
+          g.beginPath(); g.ellipse(cx, cy + wrap, rx, ry, 0, 0, 7); g.fill();
+        }
+      }
+    });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.userData.shared = false;
+    this.rutMat = new THREE.MeshStandardMaterial({
+      map: tex, transparent: true, depthWrite: false, roughness: 0.06, metalness: 0, envMapIntensity: 2.6,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const m = new THREE.Mesh(this.ribbon(0, n, -hw, hw, 0.026, 1 / 60), this.rutMat);
+    m.receiveShadow = true; this.scene.add(m);
   }
 
   buildKerbs() {
@@ -575,7 +613,11 @@ export class World {
   // A wet road is darker and glossy, the grass and trees darker too.
   setWet(on) {
     const m = this.road && this.road.material;
-    if (m) { m.roughness = on ? 0.42 : 1; m.color.setHex(on ? 0x6c6f72 : 0xb0b0b0); m.envMapIntensity = on ? 2.2 : 1; }
+    if (m) {
+      m.roughness = on ? 0.42 : 1; m.envMapIntensity = on ? 2.2 : 1;
+      m.color.setHex(this.tv.gravel ? (on ? 0x8d8c88 : 0xc8c2b8) : on ? 0x6c6f72 : 0xb0b0b0);
+    }
+    if (this.rutMat) this.rutMat.opacity = on ? 1 : 0.4; // puddles shrink to damp patches when dry
     if (this.runoffMat) this.runoffMat.color.setHex(on ? 0x6f7d68 : this.tv.gravel ? 0x8a8478 : 0xffffff);
     if (this.groundMat && this.timeName !== "night") this.groundMat.color.setHex(on ? 0x3f4a36 : this.tv.gravel ? 0x8a8478 : 0x6f7b58);
   }
