@@ -6,7 +6,7 @@ import { Effects } from "./fx.js";
 import { Sound } from "./sound.js";
 import { Post } from "./post.js";
 import { Drops } from "./drops.js";
-import { loadSky } from "./assets.js";
+import { loadSky, resetSkies } from "./assets.js";
 import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
 
 const $ = id => document.getElementById(id);
@@ -41,6 +41,20 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+// The browser may take the graphics context away (a driver reset, too many tabs). Stop drawing,
+// pause the race, and carry on when it comes back: three.js re-uploads everything by itself.
+let contextLost = false;
+canvas.addEventListener("webglcontextlost", e => {
+  e.preventDefault(); // without this the context is never restored
+  contextLost = true;
+  if (typeof pause === "function") pause();
+  $("lost").hidden = false;
+});
+canvas.addEventListener("webglcontextrestored", () => {
+  contextLost = false; $("lost").hidden = true;
+  resetSkies();
+  if (world) buildScene(); // the reflections and the shadow maps are made again with the scene
+});
 const post = new Post(renderer);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 9000);
 let W = 0, H = 0;
@@ -666,7 +680,7 @@ const FIXED = 1 / 60;
 function frame(now) {
   requestAnimationFrame(frame);
   pollGamepadMenu();
-  if (!world) return;
+  if (!world || contextLost) return;
   const dt = Math.min((now - last) / 1000 || 0, 0.1); last = now;
   const active = started && running && !paused && !portrait.matches;
   if (active) {

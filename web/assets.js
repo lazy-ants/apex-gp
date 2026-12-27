@@ -25,6 +25,10 @@ export function surface(name, { colour = false, repeat = [1, 1] } = {}) {
 
 // What the renderer needs from a panorama: the picture, light for the paint and
 // the road, the direction of the sun and the colour of the haze at the horizon.
+// The prefiltered reflections live in render targets, which a lost graphics context does not
+// bring back: forget the panoramas so that the next scene prepares them again.
+export function resetSkies() { skyCache.clear(); }
+
 export function peekSky(name) { return skyCache.get(name)?.result ?? null; }
 
 export function loadSky(name, renderer) {
