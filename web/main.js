@@ -109,6 +109,7 @@ function applyQuality() {
 function pixelRatio() { return Math.min(devicePixelRatio || 1, touchUI ? Math.min(QUALITY[qLevel].ratio, 1.5) : QUALITY[qLevel].ratio); }
 function resize() {
   W = innerWidth; H = innerHeight;
+  if (!started && !$("menu").hidden && !$("trackMap").closest(".step").hidden) requestAnimationFrame(() => drawTrackMap());
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(W, H, false);
   const ds = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -393,6 +394,8 @@ function renderWizard() {
   for (const sec of document.querySelectorAll("#menu .step")) sec.hidden = sec.dataset.step !== wiz.step;
   document.querySelectorAll("#menu .steprow").forEach(r => r.classList.toggle("kf", r.closest(".step").dataset.step === wiz.step && +r.dataset.row === wiz.row));
   setStudio(wiz.step === "car");
+  if (wiz.step === "track") drawTrackMap(); // its box has a size only now that the step is shown
+  const sel = tabs.children[at]; if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest", inline: "center" });
   const last = at === steps.length - 1;
   $("stepBack").hidden = at === 0;
   if (!$("go").disabled || $("go").textContent !== "Loading…") $("go").textContent = last ? "Start the race" : "Next ▸";
@@ -413,18 +416,22 @@ function wizardPress(key) {
 $("stepBack").onclick = () => wizardPress("Escape");
 // The map of the selected track: the road with its start line and the direction of the race.
 function drawTrackMap(info) {
-  const cv = $("trackMap"), g = cv.getContext("2d"), w = cv.width, h = cv.height;
+  const cv = $("trackMap"), g = cv.getContext("2d");
+  // The bitmap takes the shape of the box it is shown in, so nothing is cropped or stretched on a phone.
+  const dpr = Math.min(devicePixelRatio || 1, 2), bw = Math.round(cv.clientWidth * dpr) || 800, bh = Math.round(cv.clientHeight * dpr) || 450;
+  if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+  const w = cv.width, h = cv.height, u = Math.min(w, h) / 450; // u scales the line widths with the box
   g.clearRect(0, 0, w, h);
   const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, "#161c2b"); bg.addColorStop(1, "#0f131e");
   g.fillStyle = bg; g.fillRect(0, 0, w, h);
   const pts = tv && tv.points;
   if (!pts || pts.length < 6) return;
-  const f = fitPoints(pts, w, h, 56);
+  const f = fitPoints(pts, w, h, 56 * u);
   const path = () => { g.beginPath(); for (let i = 0; i < pts.length; i += 2) g[i ? "lineTo" : "moveTo"](f.X(pts[i]), f.Y(pts[i + 1])); g.closePath(); };
   g.lineJoin = "round"; g.lineCap = "round";
   const road = tv.gravel ? "#d2b48c" : "#e9ecf4";
-  path(); g.strokeStyle = "#000"; g.globalAlpha = 0.55; g.lineWidth = 20; g.stroke(); g.globalAlpha = 1;
-  path(); g.strokeStyle = road; g.lineWidth = 12; g.stroke();
+  path(); g.strokeStyle = "#000"; g.globalAlpha = 0.55; g.lineWidth = 20 * u; g.stroke(); g.globalAlpha = 1;
+  path(); g.strokeStyle = road; g.lineWidth = 12 * u; g.stroke();
   // The start line across the road, and a chevron for the direction of the race a little further on.
   const X = i => f.X(pts[2 * i]), Y = i => f.Y(pts[2 * i + 1]), n = pts.length / 2;
   const dx = X(1) - X(0), dy = Y(1) - Y(0), len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
@@ -648,7 +655,8 @@ function studioCamera(dt) {
   studio.environment = world.scene.environment; // the reflections of the sky the player chose
   car.root.position.set(0, 0, 0); car.root.rotation.y = studioT * 0.45;
   camera.fov = 34; camera.position.set(7.4, 1.8, 4.0); camera.lookAt(0, 0.6, 0);
-  const card = $("menu").querySelector(".card"), shift = W > 760 ? card.offsetWidth / 2 + 10 : 0; // keep the car out from under the card
+  const card = $("menu").querySelector(".card"), wide = W > 760, shift = wide ? card.offsetWidth / 2 + 10 : 0; // keep the car out from under the card
+  camera.zoom = wide ? clamp((W - card.offsetWidth - 20) / (0.58 * W), 0.5, 1) : 1; // and small enough for the room that is left
   camera.setViewOffset(W, H, -shift, 0, W, H);
   camera.updateProjectionMatrix();
 }
@@ -966,3 +974,8 @@ function lerpCar(p, q, a) {
   return o;
 }
 boot().catch(err => { console.error(err); $("go").textContent = "Could not load the game"; });
+
+// The page is a game, not a document: pinching and double-tapping must not zoom it (Safari ignores the viewport
+// flags and touch-action for these).
+for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(t, e => e.preventDefault());
+document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
