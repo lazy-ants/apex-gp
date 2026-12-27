@@ -36,6 +36,7 @@ smoke: web
 	node scripts/loop-test.mjs
 	node scripts/bendicon-test.mjs
 	node scripts/wizard-test.mjs
+	node scripts/trackmap-test.mjs
 	node scripts/car-test.mjs
 
 serve: web

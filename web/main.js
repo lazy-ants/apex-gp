@@ -11,6 +11,7 @@ import { motionScale } from "./motion.js";
 import { standingsRows } from "./standings.js";
 import { simActive } from "./loop.js";
 import { bendIcon } from "./bendicon.js";
+import { fitPoints } from "./trackmap.js";
 import { visibleSteps, firstStep, jump, wizardKey } from "./wizard.js";
 import { loadSky, resetSkies } from "./assets.js";
 import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
@@ -379,8 +380,29 @@ function wizardPress(key) {
   renderWizard();
 }
 $("stepBack").onclick = () => wizardPress("Escape");
-// The picture of a track or a car; a missing file just hides the frame.
-function shotOf(elId, kind, id) {
+// The map of the selected track: the road with its start line and the direction of the race.
+function drawTrackMap(info) {
+  const cv = $("trackMap"), g = cv.getContext("2d"), w = cv.width, h = cv.height;
+  g.clearRect(0, 0, w, h);
+  const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, "#161c2b"); bg.addColorStop(1, "#0f131e");
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  const pts = tv && tv.points;
+  if (!pts || pts.length < 6) return;
+  const f = fitPoints(pts, w, h, 56);
+  const path = () => { g.beginPath(); for (let i = 0; i < pts.length; i += 2) g[i ? "lineTo" : "moveTo"](f.X(pts[i]), f.Y(pts[i + 1])); g.closePath(); };
+  g.lineJoin = "round"; g.lineCap = "round";
+  const road = tv.gravel ? "#d2b48c" : "#e9ecf4";
+  path(); g.strokeStyle = "#000"; g.globalAlpha = 0.55; g.lineWidth = 20; g.stroke(); g.globalAlpha = 1;
+  path(); g.strokeStyle = road; g.lineWidth = 12; g.stroke();
+  // The start line across the road, and a chevron for the direction of the race a little further on.
+  const X = i => f.X(pts[2 * i]), Y = i => f.Y(pts[2 * i + 1]), n = pts.length / 2;
+  const dx = X(1) - X(0), dy = Y(1) - Y(0), len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+  g.strokeStyle = "#e10600"; g.lineWidth = 5; g.beginPath(); g.moveTo(X(0) + nx * 14, Y(0) + ny * 14); g.lineTo(X(0) - nx * 14, Y(0) - ny * 14); g.stroke();
+  const k = Math.min(n - 2, Math.max(2, Math.round(n * 0.02))), ax = X(k), ay = Y(k), bx = X(k + 1) - ax, by = Y(k + 1) - ay, bl = Math.hypot(bx, by) || 1, ux = bx / bl, uy = by / bl;
+  g.fillStyle = "#e10600"; g.beginPath(); g.moveTo(ax + ux * 14, ay + uy * 14); g.lineTo(ax - ux * 8 - uy * 10, ay - uy * 8 + ux * 10); g.lineTo(ax - ux * 8 + uy * 10, ay - uy * 8 - ux * 10); g.closePath(); g.fill();
+}
+// The picture of a car; a missing file just hides the frame.
+function shotOf(elId, kind, id) { // a track gets a map instead (drawTrackMap)
   const img = $(elId);
   img.onerror = () => { img.hidden = true; }; img.onload = () => { img.hidden = false; };
   if (id) { img.alt = `${kind} preview`; img.src = `assets/previews/${kind}-${id}.jpg`; }
@@ -419,7 +441,7 @@ function swapCar() {
 }
 function showTrackNote() {
   const c = circuitList.find(x => x.id === settings.track);
-  $("trackName").textContent = c ? c.name : ""; shotOf("trackShot", "track", c && c.id);
+  $("trackName").textContent = c ? c.name : ""; drawTrackMap(c);
   $("trackNote").textContent = `${(tv.length / 1000).toFixed(1)} km` + (c && c.inspired ? ` · drawn after ${c.inspired}, simplified` : " · the original fictional circuit");
 }
 function applyNight() { for (const l of car.lights) l.intensity = world.nightMode ? 1800 : 0; }

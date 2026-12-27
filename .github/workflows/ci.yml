@@ -45,6 +45,8 @@ jobs:
         run: node scripts/bendicon-test.mjs
       - name: Start screen steps test
         run: node scripts/wizard-test.mjs
+      - name: Track map test
+        run: node scripts/trackmap-test.mjs
       - name: The car bodies build and hold together
         run: node scripts/car-test.mjs
       - name: The page scripts parse
