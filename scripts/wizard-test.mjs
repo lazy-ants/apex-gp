@@ -8,8 +8,12 @@ assert.deepEqual(STEPS.map(s => s.id), ["track", "car", "rivals", "pace", "laps"
 assert.deepEqual(firstStep(), { step: "track", row: 0 });
 
 // Enter walks the whole way, step by step, and the last Enter starts the race.
-let r = press(firstStep(), ["Enter", "Enter", "Enter", "Enter", "Enter", "Enter"]);
-assert.equal(r.state.step, "start", "six Enters reach the last step");
+let r = press(firstStep(), ["Enter", "Enter"]);
+assert.deepEqual(r.state, { step: "car", row: 1 }, "Enter on the car goes to the paint, not past it");
+r = press(r.state, ["Enter"]);
+assert.deepEqual(r.state, { step: "rivals", row: 0 }, "Enter on the last row of a step goes to the next step");
+r = press(firstStep(), ["Enter", "Enter", "Enter", "Enter", "Enter", "Enter", "Enter", "Enter"]);
+assert.equal(r.state.step, "start", "eight Enters (two steps have two rows) reach the last step");
 assert.equal(r.action, null);
 r = press(r.state, ["Enter"]);
 assert.deepEqual(r.action, { type: "start" }, "Enter on the last step starts the race");

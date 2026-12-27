@@ -1,5 +1,5 @@
 // The start screen as a row of steps, driven by the keyboard alone: left and right change the
-// value of the step, Enter goes on to the next step (the last one starts the race), Escape or
+// value of the row, Enter goes on to the next row and, from the last row of a step, to the next step (the last step starts the race), Escape or
 // Backspace goes back, and up and down move between the rows of a step: up goes forward (to the next row,
 // and past the last row to the next step), down goes back.
 // No browser is needed, so the rules are tested in Node.
@@ -33,6 +33,7 @@ export function wizardKey(state, key, ctx) {
   const same = { state, action: null };
   switch (key) {
     case "Enter":
+      if (state.row < cur.rows - 1) return { state: { ...state, row: state.row + 1 }, action: null }; // Car, then Paint, then on
       return i === steps.length - 1 ? { state, action: { type: "start" } } : go(i + 1);
     case "Escape": case "Backspace":
       return i === 0 ? same : go(i - 1);

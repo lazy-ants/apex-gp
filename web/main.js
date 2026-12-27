@@ -108,7 +108,10 @@ function applyQuality() {
 }
 function pixelRatio() { return Math.min(devicePixelRatio || 1, touchUI ? Math.min(QUALITY[qLevel].ratio, 1.5) : QUALITY[qLevel].ratio); }
 function resize() {
-  W = innerWidth; H = innerHeight;
+  // The size is read from the box the canvas is actually shown in, so the picture and its camera cannot disagree
+  // about the shape (Safari reports the window size late after a rotation and when its toolbars move).
+  const box = canvas.getBoundingClientRect();
+  W = Math.round(box.width) || innerWidth; H = Math.round(box.height) || innerHeight;
   if (!started && !$("menu").hidden && !$("trackMap").closest(".step").hidden) requestAnimationFrame(() => drawTrackMap());
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(W, H, false);
@@ -649,7 +652,7 @@ function setStudio(on) {
   car.root.removeFromParent();
   (on ? studio : world.scene).add(car.root);
   $("menu").classList.toggle("studio", on);
-  if (!on) camera.clearViewOffset();
+  if (!on) { camera.clearViewOffset(); camera.zoom = 1; camera.updateProjectionMatrix(); } // the studio's framing must not leak into the race
 }
 function studioCamera(dt) {
   studioT += dt;
@@ -901,6 +904,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   pollGamepadMenu();
   if (!world || contextLost) return;
+  { const b = canvas.getBoundingClientRect(); if (Math.round(b.width) !== W || Math.round(b.height) !== H) resize(); }
   const dt = Math.min((now - last) / 1000 || 0, 0.1); last = now;
   const active = simActive({ started, running, paused, portrait: portrait.matches, phase: cur && cur.phase });
   if (active) {
