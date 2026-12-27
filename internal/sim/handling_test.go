@@ -206,3 +206,47 @@ func TestSteeredLaunchFromRestStillMoves(t *testing.T) {
 		t.Fatalf("and the car must turn while it goes, heading %.2f", c.Heading)
 	}
 }
+
+// turnAfter drives a car at full lock for the given time and returns how far it turned (rad), the largest
+// body slip on the way and the car itself.
+func turnAfter(p Params, v0, throttle, seconds float64) (turned, slip float64, c *Car) {
+	c = NewCar(p, Vec{}, 0)
+	c.Vx, c.Throttle = v0, throttle
+	for i := 0; i < int(seconds*240); i++ {
+		c.Step(1.0/240, Controls{Steer: 1, Throttle: throttle}, OnTrack)
+		turned += c.Yaw / 240
+		if c.Vx > 5 {
+			slip = math.Max(slip, bodySlip(c))
+		}
+	}
+	return turned, slip, c
+}
+
+// A keyboard has no half throttle, so a car that ploughs straight on with the pedal down cannot be steered at all.
+func TestFullThrottleDoesNotPushTheNoseWide(t *testing.T) {
+	for _, spec := range Cars() {
+		for _, v0 := range []float64{12, 25, 40} {
+			flat, _, _ := turnAfter(spec.Params, v0, 1, 3)
+			off, _, _ := turnAfter(spec.Params, v0, 0, 3)
+			if flat < 0.5*off {
+				t.Errorf("%s at %.0f m/s: %.0f° in three seconds at full throttle against %.0f° without", spec.ID, v0, flat*180/math.Pi, off*180/math.Pi)
+			}
+		}
+	}
+}
+
+func TestTheCarUsesMostOfItsGripToTurnWithoutSpinning(t *testing.T) {
+	for _, spec := range Cars() {
+		for _, v0 := range []float64{12, 25, 40, 60} {
+			for _, throttle := range []float64{0, 1} {
+				if _, slip, _ := turnAfter(spec.Params, v0, throttle, 3); slip > 0.4 {
+					t.Errorf("%s at %.0f m/s, throttle %.0f: the help must not turn into a spin, slip %.2f rad", spec.ID, v0, throttle, slip)
+				}
+			}
+		}
+		_, _, c := turnAfter(spec.Params, 20, 0.35, 2)
+		if g := c.Yaw * c.Speed() / gravity; g < 0.8*spec.Params.Mu {
+			t.Errorf("%s: %.2f g in a steady turn is too little of the %.2f g its tyres have", spec.ID, g, spec.Params.Mu)
+		}
+	}
+}

@@ -77,6 +77,10 @@ const gravity = 9.81
 // driftHold is the body slip angle (rad) the stability assist leaves to the driver: about 15 degrees.
 const driftHold = 0.26
 
+// turnDriveShare is the most of an axle's grip the engine may use at full lock with the stability help on.
+// It leaves the axle about 94% of its grip for turning.
+const turnDriveShare = 0.35
+
 // Controls are the driver's inputs.
 type Controls struct {
 	Steer     float64 // -1 (right) to +1 (left)
@@ -260,6 +264,13 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	if c.Assist {
 		driveF = math.Min(driveF, 0.97*grip*nF)
 	}
+	if c.Stability {
+		// The tyres share their grip between pulling and turning. A keyboard throttle is all or nothing,
+		// so with the wheel turned the power is held back to what leaves both axles most of their grip to turn with.
+		share := 0.97 - (0.97-turnDriveShare)*math.Min(math.Abs(c.Steer), 1)*clamp((c.Vx-5)/10, 0, 1)
+		drive = math.Min(drive, share*grip*nR)
+		driveF = math.Min(driveF, share*grip*nF)
+	}
 	if c.Reversing {
 		drive, driveF = 0, 0
 		if c.Vx > -p.ReverseSpeed {
@@ -336,7 +347,15 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 		fx += resist
 	}
 	// A little yaw damping stands in for the many effects a bicycle model leaves out.
-	mz -= p.YawDamp * c.Yaw
+	// For a human it works against the difference from the turn the wheel asks for: damping the turn itself
+	// would push the nose wide in every bend.
+	wanted := 0.0
+	if c.Stability && c.Vx > 0 {
+		most := 0.95 * grip * (nF + nR) / p.Mass / math.Max(c.Vx, 4) // no more than the tyres can hold
+		wanted = clamp(c.Vx*math.Tan(c.Delta)/L, -most, most)
+		wanted *= 1 - clamp((math.Abs(ar)-0.05)/0.07, 0, 1) // the tail is sliding: all the damping against a spin
+	}
+	mz -= p.YawDamp * (c.Yaw - wanted)
 
 	ax := fx/p.Mass + c.Yaw*c.Vy
 	ay := fy/p.Mass - c.Yaw*c.Vx
