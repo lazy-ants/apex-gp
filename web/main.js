@@ -6,7 +6,7 @@ import { Effects } from "./fx.js";
 import { Sound } from "./sound.js";
 import { Post } from "./post.js";
 import { Drops } from "./drops.js";
-import { focusTarget } from "./focus.js";
+import { focusTarget, tabWithin, ANY } from "./focus.js";
 import { motionScale } from "./motion.js";
 import { loadSky, resetSkies } from "./assets.js";
 import { addLap, ghostVisible, bestOf, fmtTime, lapsOf, saveBest, summary } from "./records.js";
@@ -395,6 +395,14 @@ function pollGamepadMenu() {
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts such as Cmd+F or Cmd+L are not game keys
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+  if (e.key === "Tab") { // inside an open dialog the focus stays in it
+    const open = [...document.querySelectorAll(".overlay")].find(o => !o.hidden);
+    if (open) {
+      const next = tabWithin([...open.querySelectorAll(ANY)], document.activeElement, e.shiftKey);
+      if (next) { e.preventDefault(); next.focus({ preventScroll: true }); }
+    }
+    return;
+  }
   const kn = keyName(e.key);
   // On the start and pause screens the arrows pick the track (left, right) and the car (up, down).
   if ((paused || (!started && !$("menu").hidden)) && circuitList.length) {
