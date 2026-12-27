@@ -32,6 +32,9 @@ func main() {
 		race = sim.NewRaceWith(t, uint64(args[0].Float()), args[1].Int(), p)
 		if len(args) > 4 && args[4].Type() == js.TypeNumber {
 			race.AddRivals(rivalSpecs(args[3], args[4].Int()))
+			if len(args) > 5 && args[5].Type() == js.TypeNumber {
+				race.SetRivalPace(args[5].Int())
+			}
 		}
 		return nil
 	}))

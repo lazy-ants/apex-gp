@@ -11,6 +11,7 @@ type Rival struct {
 	Car    *Car
 	Driver *Driver
 	cool   *Driver // drives on after the finish
+	base   float64 // the skill this rival has at the normal pace
 
 	hint  int
 	prevS float64
@@ -50,10 +51,11 @@ func (r *Race) AddRivals(specs []CarSpec) {
 		c := NewCar(s.Params, pos, math.Atan2(t.Tan[0].Y, t.Tan[0].X))
 		c.Wet = r.Car.Wet
 		c.RoadGrip = t.Grip
-		d := NewDriver(0.80 + 0.04*float64(i%3))
+		skill := 0.80 + 0.04*float64(i%3)
+		d := NewDriver(skill)
 		d.Lane = -side * 0.5
 		pr := t.Project(pos, -1)
-		r.Rivals = append(r.Rivals, &Rival{ID: s.ID, Car: c, Driver: d, hint: pr.Idx, prevS: pr.S, dist: -behind})
+		r.Rivals = append(r.Rivals, &Rival{ID: s.ID, Car: c, Driver: d, base: skill, hint: pr.Idx, prevS: pr.S, dist: -behind})
 	}
 }
 
@@ -202,4 +204,27 @@ func (r *Race) resolveContacts() float64 {
 		}
 	}
 	return hardest
+}
+
+// Rival pace levels, as the menu offers them.
+const (
+	PaceEasy   = 0
+	PaceNormal = 1
+	PaceHard   = 2
+)
+
+// SetRivalPace makes the rivals slower (PaceEasy) or faster (PaceHard) than normal: each uses a
+// share of the grip that is a little smaller or larger than its own normal one. Unknown levels
+// mean normal.
+func (r *Race) SetRivalPace(level int) {
+	shift := 0.0
+	switch level {
+	case PaceEasy:
+		shift = -0.12
+	case PaceHard:
+		shift = 0.1
+	}
+	for _, v := range r.Rivals {
+		v.Driver.Skill = math.Min(0.97, v.base+shift)
+	}
 }

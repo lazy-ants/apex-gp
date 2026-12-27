@@ -28,6 +28,7 @@ const settings = {
   laps: pick(+store.get("apex-gp-laps"), [1, 3, 5], 3),
   time: store.get("apex-gp-time") || "golden",
   car: store.get("apex-gp-car") || "gt",
+  pace: pick(+store.get("apex-gp-pace"), [0, 1, 2], 1),
   rivals: store.get("apex-gp-rivals") === null ? 3 : pick(+store.get("apex-gp-rivals"), [0, 1, 3], 3),
   livery: Math.max(0, Math.min(+store.get("apex-gp-livery") | 0, LIVERIES.length - 1)),
   quality: store.get("apex-gp-quality") || "auto",
@@ -170,7 +171,7 @@ function applyWeather() {
 }
 function newRaceNow() {
   seed = Math.floor(Math.random() * 2 ** 32);
-  window.newRace(seed, settings.laps, settings.track, settings.car, settings.rivals);
+  window.newRace(seed, settings.laps, settings.track, settings.car, settings.rivals, settings.pace);
   applyWeather();
   window.autopilot(location.hash === "#autopilot"); // a demo mode: the built-in driver races
   tv = JSON.parse(window.track());
@@ -266,6 +267,7 @@ function buildMenu() {
   showCarNote();
   showRecords();
   chips($("rivalChoices"), [[0, "None"], [1, "1 rival"], [3, "3 rivals"]], settings.rivals, v => { settings.rivals = v; store.set("apex-gp-rivals", v); newRaceNow(); });
+  chips($("paceChoices"), [[0, "Easy"], [1, "Normal"], [2, "Hard"]], settings.pace, v => { settings.pace = v; store.set("apex-gp-pace", v); newRaceNow(); });
   chips($("lapChoices"), [[1, "1 lap"], [3, "3 laps"], [5, "5 laps"]], settings.laps, v => { settings.laps = v; store.set("apex-gp-laps", v); newRaceNow(); });
   chips($("timeChoices"), Object.entries(TIMES).map(([k, t]) => [k, t.name]), settings.time, v => { settings.time = v; store.set("apex-gp-time", v); world.setTime(v); applyWeather(); applyNight(); });
   chips($("qualityChoices"), [["auto", "Auto"], ...QUALITY.map((q, i) => [String(i), q.name])], settings.quality, v => {

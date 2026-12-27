@@ -164,3 +164,44 @@ func TestCarsRollOnAfterTheFinishInsteadOfStopping(t *testing.T) {
 		}
 	}
 }
+
+func TestRivalPaceMakesTheFieldSlowerOrFaster(t *testing.T) {
+	finish := func(level int) float64 {
+		r := NewRaceOn(circuits[3].Build(), 5, 1)
+		r.AddRivals(Cars()[:3])
+		r.SetRivalPace(level)
+		r.Begin()
+		for i := 0; i < 60*400; i++ {
+			r.Step(1.0/60, Controls{})
+			done := true
+			for _, v := range r.Rivals {
+				if v.dist < r.Track.Length {
+					done = false
+				}
+			}
+			if done {
+				return float64(i) / 60
+			}
+		}
+		t.Fatalf("pace %d: the rivals did not finish a lap", level)
+		return 0
+	}
+	easy, normal, hard := finish(PaceEasy), finish(PaceNormal), finish(PaceHard)
+	if !(easy > normal && normal > hard) {
+		t.Fatalf("the lap should take longer at the easy pace than the normal one, and the hard one be fastest: easy %.1f s, normal %.1f s, hard %.1f s", easy, normal, hard)
+	}
+	r := NewRaceOn(circuits[3].Build(), 5, 1)
+	r.AddRivals(Cars()[:3])
+	r.SetRivalPace(99)
+	for _, v := range r.Rivals {
+		if v.Driver.Skill != v.base {
+			t.Fatalf("an unknown level means normal: skill %.2f, normal %.2f", v.Driver.Skill, v.base)
+		}
+	}
+	r.SetRivalPace(PaceHard)
+	for _, v := range r.Rivals {
+		if v.Driver.Skill > 0.97 {
+			t.Fatalf("a rival must not drive beyond its limit: %.2f", v.Driver.Skill)
+		}
+	}
+}

@@ -79,6 +79,10 @@ globalThis.newRace(3, 1, "apex", "rear", 3);
   assert.equal(w.position, 4, "the player starts last");
   assert.ok(new Set(w.rivals.map(r => r.id)).size >= 2, "the rivals drive different cars");
 }
+for (const pace of [0, 1, 2]) {
+  globalThis.newRace(3, 1, "apex", "rear", 3, pace);
+  assert.equal(JSON.parse(globalThis.step(0, 0, 0, 0, false)).rivals.length, 3, `rivals at pace ${pace}`);
+}
 globalThis.newRace(3, 1, "apex", "rear");
 assert.equal(typeof globalThis.setWet, "function", "the page can make the road wet");
 globalThis.setWet(false);
