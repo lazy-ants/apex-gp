@@ -40,10 +40,10 @@ There are no track-limit rules: every lap counts, whether or not you touched the
 | Control | Keyboard | Touch |
 | --- | --- | --- |
 | Steer | ← → or A D | on-screen arrows |
-| Throttle / brake | ↑ and W, ↓ and S | GAS / BRAKE |
+| Throttle / brake | ↑ and W, ↓ and S | green and red pedals |
 | Brake only | Space | |
-| Reverse | hold ↓ or S at a standstill (Space never reverses) | hold BRAKE |
-| Handbrake (starts a drift) | Shift or X | HAND |
+| Reverse | hold ↓ or S at a standstill (Space never reverses) | hold the red pedal |
+| Handbrake (starts a drift) | Shift or X | (P) |
 | Camera (chase, far), light, pause, restart | C, T, P, R | buttons |
 | Sound, full screen | M, F | buttons |
 | Back to the menu (change track, car, settings) | P, then "Back to the menu" | ⏸, then "Back to the menu" |

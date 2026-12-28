@@ -109,6 +109,8 @@
   td.bestlap { color: #c58bff; font-weight: 700; }
   #pad { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 10; }
   .pbtn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 22px; border: 2px solid rgba(255, 255, 255, .35); background: rgba(10, 13, 20, .45); color: #fff; font: 800 15px system-ui; display: grid; place-items: center; }
+  .pbtn svg { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  #gas svg { height: 84px; } #brake svg { width: 60px; } #hbBtn svg { width: 50px; }
   .pbtn.on { background: rgba(255, 255, 255, .38); }
   #left { left: calc(var(--safe-l) + 16px); bottom: calc(var(--safe-b) + 18px); width: 96px; height: 96px; font-size: 38px; }
   #right { left: calc(var(--safe-l) + 124px); bottom: calc(var(--safe-b) + 18px); width: 96px; height: 96px; font-size: 38px; }
@@ -120,7 +122,7 @@
   #fsBtn { display: none; } #pauseBtn { left: calc(var(--safe-l) + 12px); } #muteBtn { left: calc(var(--safe-l) + 62px); } #camBtn { left: calc(var(--safe-l) + 112px); } #fsBtn { left: calc(var(--safe-l) + 162px); }
   #rotate { display: none; position: fixed; inset: 0; z-index: 40; background: #0b0e14; place-items: center; text-align: center; font-size: 22px; font-weight: 700; padding: 30px; }
   .touch-only { display: none; }
-  @media (pointer: coarse) { #pad { display: block; } .touch-only { display: inline; } .keys { display: none; } #fsBtn.can { display: grid; } #speedo { bottom: calc(var(--safe-b) + 6px); transform: translateX(-50%) scale(.66); transform-origin: bottom center; } #minimap { width: 120px; height: 120px; } #lapbox { transform: scale(.8); transform-origin: top left; } #kmh { font-size: 48px; } }
+  @media (pointer: coarse) { #pad { display: block; } .touch-only { display: inline; } .keys { display: none; } #fsBtn.can { display: grid; } #speedo { bottom: calc(var(--safe-b) + 6px); transform: translateX(-50%) scale(.66); transform-origin: bottom center; } #minimap { width: 120px; height: 120px; } #lapbox { transform: scale(.8); transform-origin: top left; } #kmh { font-size: 48px; } #place { top: calc(var(--safe-t) + 172px); } }
   @media (pointer: coarse) and (orientation: portrait) { #rotate { display: grid; } }
   @media (max-height: 520px) { .card { padding: 10px 16px; } .card h1 { font-size: 24px; } .card .more, .keys, .opts { display: none; } button.go { margin-top: 0; padding: 9px 24px; } .step .shot { max-height: 24vh; } .step .note { display: none; } .step .choices { margin: 6px 0 2px; } .step h2 { font-size: 18px; } #steps { margin: 4px 0 6px; } .wizbar { margin-top: 12px; } .step .choices { margin: 8px 0 4px; } .step h2 { margin: 6px 0 2px; } }
 </style>
@@ -153,7 +155,9 @@
 </div>
 <div id="pad">
   <div class="pbtn" id="left">◀</div><div class="pbtn" id="right">▶</div>
-  <div class="pbtn" id="hbBtn">HAND</div><div class="pbtn" id="brake">BRAKE</div><div class="pbtn" id="gas">GAS</div>
+  <div class="pbtn" id="hbBtn" role="button" aria-label="Handbrake"><svg viewBox="0 0 48 32" aria-hidden="true"><circle cx="24" cy="16" r="10"/><path d="M10 5a16 16 0 0 0 0 22M38 5a16 16 0 0 1 0 22"/><path d="M21.5 21V11h3.5a3 3 0 0 1 0 6h-3.5"/></svg></div>
+  <div class="pbtn" id="brake" role="button" aria-label="Brake"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="11" width="36" height="26" rx="6"/><path d="M14 18v12M21 18v12M28 18v12M35 18v12"/></svg></div>
+  <div class="pbtn" id="gas" role="button" aria-label="Gas"><svg viewBox="0 0 48 64" aria-hidden="true"><path d="M15 5h18a5 5 0 0 1 5 5l-3 44a5 5 0 0 1-5 5H18a5 5 0 0 1-5-5L10 10a5 5 0 0 1 5-5z"/><path d="M17 16h14M17.5 25h13M18 34h12M18.5 43h11"/></svg></div>
   <div class="pbtn top" id="pauseBtn">⏸</div><div class="pbtn top" id="muteBtn">🔊</div><div class="pbtn top" id="camBtn">🎥</div><div class="pbtn top" id="fsBtn">⛶</div>
 </div>
 <div class="overlay" id="menu" role="dialog" aria-modal="true" aria-label="Apex GP menu">
@@ -197,7 +201,7 @@
       <div class="keys">
         <span><kbd>←</kbd><kbd>→</kbd> steer</span><span><kbd>↑</kbd> gas</span><span><kbd>Shift</kbd> handbrake</span><span><kbd>Space</kbd> brake</span><span><kbd>↓</kbd> brake, hold to reverse</span><span><kbd>C</kbd> camera</span><span><kbd>P</kbd> pause</span><span><kbd>R</kbd> restart</span><span><kbd>M</kbd> sound</span>
       </div>
-      <p class="more touch-only">◀ ▶ steer on the left, GAS and BRAKE on the right.</p>
+      <p class="more touch-only">◀ ▶ steer. The green pedal is the gas, the red one the brake (hold it to reverse), (P) the handbrake.</p>
     </section>
     <div class="wizbar">
       <button class="link" id="stepBack" aria-label="Previous step">◀ Back</button>
