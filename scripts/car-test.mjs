@@ -34,7 +34,7 @@ assert.equal(new CarModel(0, "no such car").kindId, "gt", "an unknown kind falls
 // What each must measure: length, width and height in metres, where the axles are, and how far
 // out the flank is between the axles.
 const BODIES = {
-  rear: { length: [4.3, 4.6], width: [1.8, 2.0], height: [1.25, 1.36], front: 1.30, back: -1.34, flank: 0.9, pipes: true },
+  rear: { length: [4.3, 4.6], width: [1.8, 2.0], height: [1.25, 1.36], front: 1.22, back: -1.23, flank: 0.86, pipes: true },
   ev: { length: [4.9, 5.05], width: [1.92, 2.0], height: [1.40, 1.46], front: 1.48, back: -1.48, flank: 0.94, pipes: false },
   evgt: { length: [4.72, 4.88], width: [1.88, 1.96], height: [1.41, 1.47], front: 1.42, back: -1.48, flank: 0.92, pipes: false },
 };
@@ -137,6 +137,25 @@ for (const [kind, want] of Object.entries(BODIES)) {
   car.lights = [{ intensity: 1800 }];
   car.update(view, 0.016);
   assert.ok(car.headLamp.emissiveIntensity > day * 2, tag + "the head lamps burn brighter at night");
+}
+
+// The rear-engine sport has a coupe's silhouette, not a saloon's: the roof is highest over the driver and
+// falls in one line to the tail, the cabin is much narrower than the body, and the rear fenders swell out.
+{
+  const car = new CarModel(0, "rear"), painted = meshesOf(car.shell).filter(m => m.material === car.paint);
+  const skin = painted.sort((a, b) => trisOf(b) - trisOf(a))[0].geometry.attributes.position;
+  const span = (x0, x1, pick, keep = () => true) => {
+    let best = 0;
+    for (let i = 0; i < skin.count; i++) if (skin.getX(i) >= x0 && skin.getX(i) <= x1 && keep(skin.getY(i))) best = Math.max(best, pick(i));
+    return best;
+  };
+  const top = x => span(x - 0.05, x + 0.05, i => skin.getY(i));
+  const line = [-0.2, -0.6, -1.0, -1.4, -1.8].map(top);
+  assert.ok(top(-0.2) > top(0.5) + 0.15, "rear: the windscreen is well behind the front axle");
+  for (let i = 1; i < line.length; i++) assert.ok(line[i] < line[i - 1], "rear: the roof falls all the way to the tail");
+  const width = (x, keep) => span(x - 0.1, x + 0.1, i => Math.abs(skin.getZ(i)), keep);
+  assert.ok(width(-1.23) > width(0.2) + 0.07, "rear: the rear fenders stand out over the doors");
+  assert.ok(width(-0.2, y => y > 1.05) < width(-0.2) - 0.18, "rear: the cabin leans in from the waist");
 }
 
 // The two electric cars are different bodies, not one body twice.

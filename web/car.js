@@ -187,25 +187,25 @@ class Sculpt {
 // The rear-engine sport's body: x, half width, bottom, widest height, top of the fenders, how
 // square the top and the bottom are, and how far the bonnet or engine deck sits below the fenders.
 const RE_BODY_ROWS = [
-  [2.182, 0.15, 0.31, 0.39, 0.45, 2.6, 2.6, 0], [2.178, 0.34, 0.29, 0.41, 0.54, 2.7, 2.6, 0],
-  [2.17, 0.52, 0.27, 0.42, 0.585, 2.8, 2.6, 0], [2.155, 0.64, 0.25, 0.42, 0.625, 3.0, 2.8, 0],
-  [2.11, 0.77, 0.225, 0.42, 0.675, 3.4, 3.2, 0.03], [2.02, 0.865, 0.195, 0.42, 0.722, 4.0, 3.8, 0.065],
-  [1.88, 0.905, 0.175, 0.43, 0.76, 4.6, 4.5, 0.085], [1.68, 0.93, 0.16, 0.44, 0.785, 5.4, 5, 0.09],
-  [1.30, 0.94, 0.155, 0.46, 0.81, 6, 5, 0.09], [0.98, 0.93, 0.155, 0.47, 0.84, 5.5, 5, 0.055],
-  [0.60, 0.915, 0.155, 0.48, 0.875, 5, 5, 0], [-0.30, 0.915, 0.155, 0.49, 0.885, 5, 5, 0],
-  [-0.85, 0.95, 0.16, 0.50, 0.89, 5, 5, 0.01], [-1.34, 0.985, 0.17, 0.52, 0.895, 5, 5, 0.03],
-  [-1.75, 0.975, 0.19, 0.53, 0.885, 4.5, 4.5, 0.03], [-2.02, 0.93, 0.23, 0.54, 0.865, 3.6, 3.6, 0.02],
-  [-2.17, 0.85, 0.28, 0.54, 0.825, 3, 3, 0], [-2.24, 0.70, 0.33, 0.54, 0.775, 3, 3, 0],
-  [-2.265, 0.52, 0.365, 0.54, 0.745, 3, 3, 0], [-2.277, 0.32, 0.41, 0.54, 0.71, 2.8, 2.8, 0],
-  [-2.282, 0.13, 0.47, 0.54, 0.64, 2.6, 2.6, 0],
+  [2.165, 0.15, 0.34, 0.42, 0.48, 2.6, 2.6, 0], [2.158, 0.36, 0.30, 0.42, 0.53, 2.7, 2.6, 0],
+  [2.14, 0.55, 0.26, 0.42, 0.57, 2.8, 2.6, 0], [2.11, 0.67, 0.235, 0.42, 0.61, 3.0, 2.8, 0.015],
+  [2.05, 0.775, 0.205, 0.42, 0.665, 3.3, 3.2, 0.05], [1.95, 0.85, 0.185, 0.42, 0.72, 3.7, 3.8, 0.095],
+  [1.80, 0.89, 0.17, 0.43, 0.77, 4.1, 4.5, 0.13], [1.55, 0.915, 0.16, 0.44, 0.815, 4.5, 5, 0.14],
+  [1.22, 0.925, 0.155, 0.46, 0.835, 4.6, 5, 0.12], [0.88, 0.90, 0.155, 0.47, 0.84, 4.0, 5, 0.06],
+  [0.55, 0.875, 0.155, 0.48, 0.85, 3.4, 5, 0], [-0.20, 0.875, 0.155, 0.49, 0.865, 3.3, 5, 0],
+  [-0.70, 0.92, 0.16, 0.50, 0.885, 3.6, 5, 0], [-1.23, 0.975, 0.17, 0.52, 0.905, 4.2, 5, 0.02],
+  [-1.60, 0.965, 0.185, 0.53, 0.885, 3.9, 4.5, 0.03], [-1.90, 0.92, 0.22, 0.54, 0.85, 3.4, 3.8, 0.02],
+  [-2.10, 0.85, 0.26, 0.55, 0.81, 3.1, 3.4, 0], [-2.21, 0.74, 0.30, 0.55, 0.77, 3, 3.1, 0],
+  [-2.265, 0.57, 0.34, 0.55, 0.735, 3, 3, 0], [-2.29, 0.36, 0.39, 0.55, 0.70, 2.8, 2.8, 0],
+  [-2.30, 0.13, 0.46, 0.55, 0.64, 2.6, 2.6, 0],
 ];
 const RE_BODY = sections(["w", "yb", "yc", "yt", "nt", "nb", "d"], RE_BODY_ROWS);
 // Its cabin, from the foot of the windscreen to the tail of the fastback: x, half width at the
 // waist, the waist, the roof and how square the roof is.
 const RE_CABIN = sections(["w", "yc", "yt", "nt"], [
-  [1.08, 0.76, 0.70, 0.775, 3], [0.88, 0.785, 0.70, 0.93, 3], [0.63, 0.795, 0.70, 1.10, 3], [0.43, 0.80, 0.70, 1.225, 3],
-  [0.20, 0.80, 0.70, 1.30, 3], [-0.10, 0.80, 0.70, 1.325, 3], [-0.45, 0.795, 0.70, 1.30, 3], [-0.80, 0.785, 0.70, 1.24, 3],
-  [-1.15, 0.765, 0.71, 1.155, 3], [-1.50, 0.73, 0.72, 1.055, 3], [-1.80, 0.69, 0.73, 0.96, 3], [-2.0, 0.65, 0.73, 0.89, 3], [-2.2, 0.58, 0.72, 0.79, 3],
+  [0.92, 0.73, 0.68, 0.755, 2.8], [0.74, 0.755, 0.68, 0.915, 2.7], [0.52, 0.765, 0.68, 1.075, 2.6], [0.32, 0.77, 0.68, 1.195, 2.6],
+  [0.12, 0.77, 0.68, 1.27, 2.5], [-0.15, 0.77, 0.68, 1.30, 2.5], [-0.45, 0.765, 0.68, 1.28, 2.5], [-0.80, 0.75, 0.68, 1.21, 2.5],
+  [-1.15, 0.72, 0.69, 1.11, 2.5], [-1.50, 0.675, 0.70, 1.0, 2.5], [-1.80, 0.62, 0.71, 0.91, 2.6], [-2.0, 0.56, 0.71, 0.85, 2.7], [-2.2, 0.48, 0.69, 0.77, 2.8],
 ]);
 const reBody = x => { const s = RE_BODY(x); s.z1 = 0.40; s.z2 = 0.66; return s; };
 const reCabin = x => { const s = RE_CABIN(x); s.yb = s.yc - 0.3; s.nb = 2; s.d = 0; return s; };
@@ -435,7 +435,7 @@ export const CAR_KINDS = {
   // tail, and wider tyres at the back where the weight is.
   rear: {
     sx: 1, sy: 1, sz: 1, wing: false, body: "rearEngine", caliper: "#e0b21c", spokes: 5, wheel: "spoke",
-    front: { x: 1.30, r: 0.34, w: 0.27, z: 0.775 }, rear: { x: -1.34, r: 0.355, w: 0.34, z: 0.795 },
+    front: { x: 1.22, r: 0.345, w: 0.25, z: 0.772 }, rear: { x: -1.23, r: 0.365, w: 0.32, z: 0.79 },
   },
 };
 
@@ -618,20 +618,20 @@ export class CarModel {
 
     // The cabin: one shell from the windscreen to the fastback, with the glass laid on it.
     const cx = [];
-    for (let x = 1.08; x > -2.201; x -= 0.05) cx.push(x);
-    const foot = cx.map(x => sideAt(reCabin(x), 0.80));   // its lower edge stays inside the body, above the wheel wells
+    for (let x = 0.92; x > -2.201; x -= 0.045) cx.push(x);
+    const foot = cx.map(x => sideAt(reCabin(x), 0.74));   // its lower edge stays inside the body, above the wheel wells
     sc.grid(cx.length, 45, (i, j) => C(cx[i], mix(foot[i], PI - foot[i], j / 44)), "paint");
     const BELT = 0.875;
-    sc.lay((u, v) => C(mix(1.0, 0.44, u), mix(0.93, PI - 0.93, v)), 12, 21, "glass", 0.005);           // windscreen
-    sc.lay((u, v) => C(mix(-0.62, -1.44, u), mix(0.92 + 0.05 * u, PI - 0.92 - 0.05 * u, v)), 14, 19, "glass", 0.005); // rear window
+    sc.lay((u, v) => C(mix(0.85, 0.27, u), mix(0.88, PI - 0.88, v)), 12, 21, "glass", 0.005);           // windscreen
+    sc.lay((u, v) => C(mix(-0.60, -1.36, u), mix(0.92 + 0.05 * u, PI - 0.92 - 0.05 * u, v)), 14, 19, "glass", 0.005); // rear window
     for (const s of [-1, 1]) {
       const side = (x, v, top = 0.80) => {       // the side glass runs from the belt up to the roof rail
-        const sec = reCabin(x), t0 = sideAt(sec, BELT), t1 = Math.max(t0, mix(t0, top, 1 - ease(-0.5, -1.24, x)));
+        const sec = reCabin(x), t0 = sideAt(sec, BELT), t1 = Math.max(t0, mix(t0, top, 1 - ease(-0.42, -1.16, x)));
         return flip(ring(sec, mix(t0, t1, v)), s);
       };
-      sc.lay((u, v) => side(mix(0.88, -1.24, u), v), 44, 7, "glass", 0.005);
-      sc.lay((u, v) => side(mix(-0.335, -0.395, u), v, 0.84), 2, 7, "carbon", 0.009);                   // the pillar behind the door
-      sc.lay((u, v) => side(mix(0.88, -1.26, u), mix(-0.14, 0.0, v)), 44, 2, "metal", 0.007);            // a bright strip along the belt
+      sc.lay((u, v) => side(mix(0.72, -1.16, u), v), 44, 7, "glass", 0.005);
+      sc.lay((u, v) => side(mix(-0.36, -0.42, u), v, 0.84), 2, 7, "carbon", 0.009);                   // the pillar behind the door
+      sc.lay((u, v) => side(mix(0.72, -1.18, u), mix(-0.14, 0.0, v)), 44, 2, "metal", 0.007);            // a bright strip along the belt
     }
 
     // The engine lid under the rear window: a dark grille with slats across it.
@@ -654,16 +654,19 @@ export class CarModel {
 
     // Where the nose and the tail are at a given height and distance from the middle.
     const end = (y, z, front) => {
-      let lo = front ? 1.7 : -2.282, hi = front ? 2.182 : -1.7;
+      let lo = front ? 1.7 : -2.30, hi = front ? 2.165 : -1.7;
       for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if ((sideZ(reBody(m), y) > Math.abs(z)) === front) lo = m; else hi = m; }
       return [front ? lo : hi, y, z];
     };
     const band = (front, y0, y1, z0, z1) => (u, v) => end(mix(y0, y1, v), mix(z0, z1, u), front);
 
-    // The nose: a slim intake with two bright slats, turn signals, a lip under the bumper.
-    sc.lay(band(true, 0.325, 0.42, -0.60, 0.60), 33, 4, "carbon", 0.003, 0.03);
-    for (const y of [0.354, 0.386]) sc.lay(band(true, y, y + 0.009, -0.54, 0.54), 33, 2, "metal", 0.008, 0.03);
-    for (const s of [-1, 1]) sc.lay(band(true, 0.47, 0.495, s * 0.42, s * 0.76), 12, 2, "amber", 0.004, 0.03);
+    // The nose: a low middle intake, one with a bright slat on each side, turn signals over them, a lip under the bumper.
+    sc.lay(band(true, 0.362, 0.415, -0.34, 0.34), 25, 4, "carbon", 0.003, 0.03);
+    for (const s of [-1, 1]) {
+      sc.lay(band(true, 0.275, 0.385, s * 0.43, s * 0.74), 14, 5, "carbon", 0.003, 0.03);
+      sc.lay(band(true, 0.325, 0.333, s * 0.45, s * 0.72), 14, 2, "metal", 0.008, 0.03);
+      sc.lay(band(true, 0.41, 0.424, s * 0.47, s * 0.73), 12, 2, "amber", 0.004, 0.03);
+    }
     sc.grid(49, 5, (i, j) => {
       const z = mix(-0.88, 0.88, i / 48), x = end(0.245, z, true)[0], [dx, y] = [[-0.03, 0.245], [0.002, 0.212], [0.016, 0.196], [0.016, 0.186], [-0.08, 0.186]][j];
       return [x + dx, y, z];
@@ -672,12 +675,12 @@ export class CarModel {
     // The lamps: an oval lens in a bright rim, leaning back on the front of each fender.
     for (const s of [-1, 1]) {
       const pod = new THREE.Group();
-      pod.position.set(1.95, 0.69, s * 0.665); pod.rotation.z = 0.9;
+      pod.position.set(1.918, 0.65, s * 0.655); pod.rotation.z = 0.66;
       this.shell.add(pod);
       this.mesh(new THREE.SphereGeometry(1, 28, 16), paint, -0.12, 0, 0, pod).scale.set(0.17, 0.142, 0.128);
       this.mesh(new THREE.SphereGeometry(1, 28, 14), chrome, 0.02, 0, 0, pod).scale.set(0.036, 0.126, 0.112);
-      this.mesh(new THREE.SphereGeometry(1, 24, 12), this.headLamp, 0.034, 0, 0, pod).scale.set(0.03, 0.082, 0.073);
-      for (const [r, tube, mat, x] of [[1, 0.1, chrome, 0.03], [0.68, 0.05, carbon, 0.044]]) {
+      this.mesh(new THREE.SphereGeometry(1, 24, 12), this.headLamp, 0.034, 0, 0, pod).scale.set(0.034, 0.1, 0.09);
+      for (const [r, tube, mat, x] of [[1, 0.1, chrome, 0.03], [0.83, 0.04, carbon, 0.04]]) {
         const rim = this.mesh(new THREE.TorusGeometry(r, tube, 8, 36), mat, x, 0, 0, pod);
         rim.rotation.y = PI / 2; rim.scale.set(0.116, 0.13, 0.104);
       }
@@ -686,37 +689,32 @@ export class CarModel {
     // The sides: door lines, handles, mirrors and a bare metal sill.
     for (const s of [-1, 1]) {
       const onSide = (x, t) => flip(B(x, t), s);
-      for (const x0 of [0.80, -0.36]) {
+      for (const x0 of [0.62, -0.42]) {
         sc.lay((u, v) => { const x = x0 + (v - 0.5) * 0.009, sec = reBody(x); return flip(ring(sec, mix(-0.52, topAt(sec, 0.815), u)), s); }, 16, 2, "carbon", 0.002);
       }
-      sc.lay((u, v) => onSide(mix(0.80, -0.36, u), mix(-0.526, -0.512, v)), 20, 2, "carbon", 0.002);
-      sc.lay((u, v) => onSide(mix(0.86, -0.90, u), mix(-0.67, -0.585, v)), 30, 3, "metal", 0.005);
-      const hy = 0.745, hz = sideZ(reBody(-0.2), hy);
-      this.mesh(new THREE.BoxGeometry(0.15, 0.024, 0.022), chrome, -0.2, hy, s * (hz + 0.006));
-      this.mesh(new THREE.SphereGeometry(1, 18, 12), paint, 0.63, 0.915, s * 0.925).scale.set(0.08, 0.05, 0.078);
-      this.mesh(new THREE.SphereGeometry(1, 14, 10), chrome, 0.588, 0.915, s * 0.925).scale.set(0.045, 0.04, 0.066);
-      this.bar([0.65, 0.865, s * 0.79], [0.635, 0.905, s * 0.88], 0.032, carbon);
+      sc.lay((u, v) => onSide(mix(0.62, -0.42, u), mix(-0.526, -0.512, v)), 20, 2, "carbon", 0.002);
+      sc.lay((u, v) => onSide(mix(0.74, -0.76, u), mix(-0.67, -0.585, v)), 30, 3, "metal", 0.005);
+      const hy = 0.70, hz = sideZ(reBody(-0.27), hy);
+      this.mesh(new THREE.BoxGeometry(0.15, 0.024, 0.022), chrome, -0.27, hy, s * (hz + 0.006));
+      this.mesh(new THREE.SphereGeometry(1, 18, 12), paint, 0.50, 0.925, s * 0.90).scale.set(0.08, 0.05, 0.078);
+      this.mesh(new THREE.SphereGeometry(1, 14, 10), chrome, 0.458, 0.925, s * 0.90).scale.set(0.045, 0.04, 0.066);
+      this.bar([0.52, 0.85, s * 0.74], [0.505, 0.915, s * 0.86], 0.032, carbon);
     }
     // The bonnet's shut line.
-    for (const s of [-1, 1]) sc.lay((u, v) => { const x = mix(2.02, 1.0, u), sec = reBody(x); return flip(ring(sec, topAt(sec, 0.52 + (v - 0.5) * 0.008)), s); }, 24, 2, "carbon", 0.002);
-    sc.lay((u, v) => { const x = 2.02 + (u - 0.5) * 0.008, sec = reBody(x); return ring(sec, mix(topAt(sec, 0.52), PI - topAt(sec, 0.52), v)); }, 2, 20, "carbon", 0.002);
+    for (const s of [-1, 1]) sc.lay((u, v) => { const x = mix(1.98, 0.88, u), sec = reBody(x); return flip(ring(sec, topAt(sec, 0.52 + (v - 0.5) * 0.008)), s); }, 24, 2, "carbon", 0.002);
+    sc.lay((u, v) => { const x = 1.98 + (u - 0.5) * 0.008, sec = reBody(x); return ring(sec, mix(topAt(sec, 0.52), PI - topAt(sec, 0.52), v)); }, 2, 20, "carbon", 0.002);
 
-    // The tail: a light bar from fender to fender with a round lamp at each end, a recess for
+    // The tail: a light bar from fender to fender, taller at both ends, a recess for
     // the plate, a dark valance and the two exhaust tips.
     sc.lay(band(false, 0.60, 0.676, -0.86, 0.86), 49, 3, "carbon", 0.003, 0.03);
     sc.lay(band(false, 0.622, 0.654, -0.84, 0.84), 49, 2, "brake", 0.007, 0.03);
     sc.lay(band(false, 0.455, 0.57, -0.27, 0.27), 13, 5, "carbon", 0.003, 0.03);
     sc.lay(band(false, 0.47, 0.555, -0.25, 0.25), 13, 5, "metal", 0.006, 0.03);
     for (const s of [-1, 1]) {
-      const p = end(0.638, s * 0.70, false), q = end(0.638, s * 0.74, false);
-      const out = new THREE.Vector3(q[2] - p[2], 0, p[0] - q[0]).multiplyScalar(-s).normalize();
-      const lamp = this.mesh(new THREE.SphereGeometry(1, 20, 12), this.brakeLight, p[0], p[1], p[2]);
-      lamp.scale.set(0.016, 0.058, 0.058); lamp.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), out);
-      const bezel = this.mesh(new THREE.TorusGeometry(0.06, 0.008, 6, 28), chrome, p[0], p[1], p[2]);
-      bezel.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), out);
-      const pipe = this.mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.16, 20), chrome, -2.235, 0.345, s * 0.31);
+      sc.lay(band(false, 0.607, 0.67, s * 0.54, s * 0.85), 18, 3, "brake", 0.009, 0.03);
+      const pipe = this.mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.16, 20), chrome, -2.25, 0.34, s * 0.31);
       pipe.rotation.z = PI / 2;
-      this.mesh(new THREE.CylinderGeometry(0.043, 0.043, 0.164, 16), this.dash, -2.235, 0.345, s * 0.31).rotation.z = PI / 2;
+      this.mesh(new THREE.CylinderGeometry(0.043, 0.043, 0.164, 16), this.dash, -2.25, 0.34, s * 0.31).rotation.z = PI / 2;
     }
     this.flame = this.mesh(new THREE.ConeGeometry(0.1, 0.55, 10), new THREE.MeshBasicMaterial({ color: 0xff9a2e }), -2.58, 0.345, 0.31);
     this.flame.rotation.z = PI / 2; this.flame.visible = false; this.flame.castShadow = false;
@@ -728,7 +726,7 @@ export class CarModel {
     const st = new Sculpt();
     for (const s of [-1, 1]) {
       const stripe = (at, x0, x1) => st.lay((u, v) => { const sec = at(mix(x0, x1, u)); return flip(ring(sec, topAt(sec, mix(0.06, 0.2, v))), s); }, 24, 3, "accent", 0.003);
-      stripe(reBody, 2.12, 1.0); stripe(reCabin, 0.42, -0.6);
+      stripe(reBody, 2.08, 0.88); stripe(reCabin, 0.25, -0.58);
     }
     const mats = { paint, carbon, glass: this.glass, metal, amber, brake: this.brakeLight, accent: this.accent };
     sc.meshes(mats, this.shell);
