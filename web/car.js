@@ -960,18 +960,30 @@ export class CarModel {
     this.livery = i;
   }
 
+  // The body on its springs: it rises off the wheels in the air and dips when they land.
+  ride(clear, dt) {
+    const air = clear > 0.15;
+    if (this.flying && !air) this.sinkV = -1.1;
+    this.flying = air;
+    dt = Math.min(dt, 0.033);
+    this.sinkV = (this.sinkV || 0) + (((air ? 0.05 : 0) - (this.sink || 0)) * 260 - (this.sinkV || 0) * 17) * dt;
+    this.sink = Math.min(0.06, Math.max(-0.07, (this.sink || 0) + this.sinkV * dt));
+    return this.sink;
+  }
+
   // Poses the car from a simulation view.
   update(view, dt) {
     const c = view;
-    this.root.rotation.y = c.heading;
+    this.root.rotation.y = c.heading; this.root.rotation.z = c.pitch || 0;
     this.body.rotation.z = THREE.MathUtils.clamp(c.accX * 0.0045, -0.05, 0.04);
     this.body.rotation.x = THREE.MathUtils.clamp(c.accY * 0.0042, -0.07, 0.07);
-    this.body.position.y = 0.025 * Math.sin(performance.now() / 45) * Math.min(c.surface, 2) * Math.min(c.speed / 60, 1);
+    this.body.position.y = 0.025 * Math.sin(performance.now() / 45) * Math.min(c.surface, 2) * Math.min(c.speed / 60, 1) + this.ride(c.clear || 0, dt);
     for (const w of this.wheels) {
       w.spin.rotation.z -= (c.vx / w.r) * dt;
       w.group.rotation.y = w.steers ? c.delta : 0;
     }
     if (!this.shadow) this.addShadow();
+    this.shadow.position.y = 0.012 - (c.clear || 0); this.shadow.material.opacity = 0.5 / (1 + (c.clear || 0)); // it stays on the road below
     // The lamps burn brighter when the headlights are on (the game switches them for the night).
     this.headLamp.emissiveIntensity = this.lights && this.lights[0] && this.lights[0].intensity > 0 ? 2.8 : 0.9;
     const braking = c.brake > 0.05;

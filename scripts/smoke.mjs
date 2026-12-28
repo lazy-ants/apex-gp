@@ -32,6 +32,7 @@ for (const c of list) {
   assert.ok(t.length > 2500, `${c.id} has a real length`);
   lengths.add(Math.round(t.length));
   const boards = brakingBoards(t.kappa, t.step);
+  assert.ok(t.jumps.length >= 1 && t.jumps.every(j => j.lip > 100 && j.lip < t.length && j.length > 5 && j.height > 0.3 && j.back > 0), `${c.id} has ramps clear of the start`);
   assert.ok(boards.length >= 4, `${c.id} has braking boards (${boards.length})`);
 }
 assert.equal(lengths.size, list.length, "every circuit is a different track");

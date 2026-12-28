@@ -34,12 +34,13 @@ type Pose struct {
 	X float32 `json:"x"`
 	Y float32 `json:"y"`
 	H float32 `json:"h"`
+	Z float32 `json:"z,omitempty"` // height; absent in laps recorded before there were ramps
 }
 
 // Event is something that happened during a step. The page turns events into
 // sounds and messages.
 type Event struct {
-	Kind  string  `json:"kind"` // lights, go, jump, lap, best, sector, cut, wall, finish
+	Kind  string  `json:"kind"` // lights, go, jump (a jump start), land (seconds in the air), lap, best, sector, cut, wall, finish
 	Value float64 `json:"value,omitempty"`
 }
 
@@ -192,6 +193,9 @@ func (r *Race) drive(dt float64, in Controls) {
 	}
 	r.hint = pr.Idx
 	r.Car.Lateral = pr.Lateral
+	if air := r.Car.rise(dt, t, pr); air >= minAirTime {
+		r.emit("land", air)
+	}
 	if r.phase == PhaseFinished {
 		return
 	}
@@ -228,7 +232,7 @@ func (r *Race) drive(dt float64, in Controls) {
 func (r *Race) updateDrift(dt float64) {
 	c := r.Car
 	angle := math.Abs(math.Atan2(c.Vy, math.Max(c.Vx, 0.1)))
-	sliding := c.Vx > driftMinSpeed && angle > driftMinAngle && c.Surf != OnGrass
+	sliding := c.Vx > driftMinSpeed && angle > driftMinAngle && c.Surf != OnGrass && !c.Airborne
 	if sliding {
 		r.driftT += dt
 		r.driftGap = 0
@@ -261,7 +265,7 @@ func (r *Race) record(dt float64) {
 		r.lapTrace = append(r.lapTrace, r.clock-r.lapStart)
 	}
 	for float64(len(r.lapPoses))/ghostRate <= r.clock-r.lapStart {
-		r.lapPoses = append(r.lapPoses, Pose{float32(r.Car.Pos.X), float32(r.Car.Pos.Y), float32(r.Car.Heading)})
+		r.lapPoses = append(r.lapPoses, Pose{float32(r.Car.Pos.X), float32(r.Car.Pos.Y), float32(r.Car.Heading), float32(r.Car.Z)})
 	}
 	r.lastDelta = 0
 	if len(r.bestTrace) > 0 {
@@ -367,6 +371,10 @@ type CarView struct {
 	Reverse  bool    `json:"reverse"`
 	Wear     float64 `json:"wear"`
 	Grip     float64 `json:"grip"`
+	Z        float64 `json:"z"`     // height, metres
+	Clear    float64 `json:"clear"` // metres of air under the wheels
+	Pitch    float64 `json:"pitch"` // rad, nose up
+	Air      bool    `json:"air"`
 }
 
 // View is everything the page draws in one frame.
@@ -411,7 +419,11 @@ func (r *Race) View() View {
 			Delta: c.Delta, Gear: c.Gear, RPM: c.RPM, Throttle: c.Throttle, Brake: c.Brake, DRS: c.DRSOpen,
 			Surface: int(c.Surf), Lateral: c.Lateral, SlipF: c.SlipF, SlipR: c.SlipR, AccX: c.AccX, AccY: c.AccY,
 			Spin: c.WheelSpin, Lock: c.Lock, Reverse: c.Reversing, Wear: c.Wear, Grip: c.Tyre,
+			Z: c.Z, Clear: c.Clear, Pitch: c.Pitch, Air: c.Airborne,
 		},
+	}
+	if c.Airborne {
+		v.Car.Surface = int(OnTrack) // no rumble from a kerb or the grass it flies over
 	}
 	r.events = nil
 	if r.phase == PhaseRacing || r.phase == PhaseFinished {
@@ -437,20 +449,33 @@ func (r *Race) View() View {
 
 // TrackView is the circuit for the page, sent once.
 type TrackView struct {
-	Points    []float64 `json:"points"` // x, y pairs, Step metres apart
-	Kappa     []float64 `json:"kappa"`
-	HalfWidth float64   `json:"halfWidth"`
-	Kerb      float64   `json:"kerb"`
-	Wall      float64   `json:"wall"`
-	Gravel    bool      `json:"gravel"`
-	Length    float64   `json:"length"`
-	Step      float64   `json:"step"`
+	Points    []float64  `json:"points"` // x, y pairs, Step metres apart
+	Kappa     []float64  `json:"kappa"`
+	HalfWidth float64    `json:"halfWidth"`
+	Kerb      float64    `json:"kerb"`
+	Wall      float64    `json:"wall"`
+	Gravel    bool       `json:"gravel"`
+	Length    float64    `json:"length"`
+	Step      float64    `json:"step"`
+	Jumps     []JumpView `json:"jumps"`
+}
+
+// JumpView is a ramp for the renderer.
+type JumpView struct {
+	Lip    float64 `json:"lip"`
+	Length float64 `json:"length"`
+	Height float64 `json:"height"`
+	Back   float64 `json:"back"`
 }
 
 // TrackView describes the circuit for the renderer.
 func (r *Race) TrackView() TrackView {
 	t := r.Track
 	tv := TrackView{HalfWidth: t.HalfWidth, Kerb: kerbWidth, Wall: t.WallDist(), Length: t.Length, Step: t.Step, Gravel: t.Gravel}
+	tv.Jumps = []JumpView{}
+	for _, j := range t.Jumps {
+		tv.Jumps = append(tv.Jumps, JumpView{j.Lip, j.Length, j.Height, jumpBack})
+	}
 	for i, p := range t.Pts {
 		tv.Points = append(tv.Points, math.Round(p.X*100)/100, math.Round(p.Y*100)/100)
 		tv.Kappa = append(tv.Kappa, math.Round(t.Kappa[i]*1e5)/1e5)

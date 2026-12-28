@@ -2,6 +2,7 @@
 // start gantry, trees, hills and the sky. Everything is built in code.
 import * as THREE from "./vendor/three.min.js";
 import { BOARD_DISTANCES, brakingBoards } from "./boards.js";
+import { along, rampCuts, rampHeight } from "./jumps.js";
 import { surface, loadSky, peekSky } from "./assets.js";
 import { scatter, PROP_HEIGHTS } from "./props.js";
 
@@ -67,6 +68,7 @@ export class World {
     this.buildTrees();
     if (this.tv.gravel) { this.buildUndergrowth(); this.buildRoadsidePosts(); }
     this.buildBrakingBoards();
+    this.buildJumps();
     this.buildLamps();
     this.buildSky();
     this.timeName = "";
@@ -254,6 +256,70 @@ export class World {
       });
       mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
       this.scene.add(mesh);
+    }
+  }
+
+  // The ramps: a painted wedge across the road, solid at the sides and the back, with a sign ahead of it.
+  buildJumps() {
+    const jumps = this.tv.jumps || [];
+    if (!jumps.length) return;
+    const hw = this.tv.halfWidth, BASE = 0.032;
+    const at = (s, side, h) => { const p = along(this.pts, this.tan, this.tv.step, s); return toScene(p.x - p.ty * side, p.y + p.tx * side, h); };
+    const sheet = (rows, vs) => {              // rows of [left point, right point], drawn from both sides
+      const pos = [], uv = [], idx = [];
+      rows.forEach(([a, b], i) => { pos.push(a.x, a.y, a.z, b.x, b.y, b.z); uv.push(0, vs[i], 1, vs[i]); });
+      for (let k = 0; k < rows.length - 1; k++) idx.push(2 * k + 1, 2 * k + 3, 2 * k, 2 * k, 2 * k + 3, 2 * k + 2);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx); g.computeVertexNormals();
+      return g;
+    };
+    const deck = canvasTexture(512, 512, (g, w, h) => {
+      g.fillStyle = "#34373d"; g.fillRect(0, 0, w, h);
+      g.strokeStyle = "rgba(255,255,255,0.05)"; g.lineWidth = 2;
+      for (let y = 8; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+      g.strokeStyle = "#e8b21a"; g.lineWidth = 30; g.lineJoin = "miter";
+      for (const y of [150, 270, 390]) for (const x of [w * 0.25, w * 0.75]) { g.beginPath(); g.moveTo(x - 80, y + 45); g.lineTo(x, y - 35); g.lineTo(x + 80, y + 45); g.stroke(); }
+      for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? "#e9e9e4" : "#c8201c"; g.fillRect(i * w / 16, 0, w / 16, 40); } // the lip
+    }, false);
+    const wall = canvasTexture(128, 64, (g, w, h) => {
+      g.fillStyle = "#e9e9e4"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#c8201c"; g.fillRect(0, 0, w / 2, h);
+    });
+    const deckMat = new THREE.MeshStandardMaterial({ map: deck, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const wallMat = new THREE.MeshStandardMaterial({ map: wall, color: 0xc0c0c0, roughness: 0.8, side: THREE.DoubleSide });
+    const add = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; this.scene.add(o); };
+    for (const j of jumps) {
+      const foot = j.lip - j.length, cuts = rampCuts(j), up = cuts.filter(x => x <= j.length), down = cuts.filter(x => x >= j.length);
+      const row = x => [at(foot + x, hw, BASE + rampHeight(j, x)), at(foot + x, -hw, BASE + rampHeight(j, x))];
+      add(sheet(up.map(row), up.map(x => x / j.length)), deckMat);
+      add(sheet(down.map(row), down.map(() => 0.5)), wallMat);
+      for (const side of [hw, -hw]) add(sheet(cuts.map(x => [at(foot + x, side, 0), at(foot + x, side, BASE + rampHeight(j, x))]).map(r => side > 0 ? r : r.reverse()), cuts.map(x => x / 2)), wallMat);
+    }
+    // The sign, 90 m ahead on both sides: a car flying off a ramp on yellow.
+    const sign = canvasTexture(256, 192, (g, w, h) => {
+      g.fillStyle = "#e8b21a"; g.fillRect(0, 0, w, h);
+      g.strokeStyle = "#14161c"; g.lineWidth = 12; g.strokeRect(8, 8, w - 16, h - 16);
+      g.fillStyle = "#14161c";
+      g.beginPath(); g.moveTo(34, 128); g.quadraticCurveTo(96, 124, 128, 86); g.lineTo(128, 128); g.fill();
+      g.save(); g.translate(178, 62); g.rotate(-0.28);
+      g.fillRect(-36, -6, 72, 14); g.fillRect(-18, -20, 34, 16);
+      for (const x of [-20, 22]) { g.beginPath(); g.arc(x, 11, 9, 0, 7); g.fill(); }
+      g.restore();
+      g.textAlign = "center"; g.textBaseline = "middle"; g.font = "900 40px system-ui, sans-serif"; g.fillText("JUMP", w / 2, 156);
+    }, false);
+    const signMat = new THREE.MeshStandardMaterial({ map: sign, emissive: 0xffffff, emissiveMap: sign, emissiveIntensity: 0.22, color: 0xb4b4b4, roughness: 1, envMapIntensity: 0.4 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x3a3f49, roughness: 0.6 });
+    const off = hw + (this.tv.gravel ? 2.2 : 3.2);
+    for (const j of jumps) for (const side of [off, -off]) {
+      const s = j.lip - j.length - 90, p = along(this.pts, this.tan, this.tv.step, s), post = new THREE.Group();
+      const part = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; post.add(o); };
+      part(new THREE.PlaneGeometry(2.8, 2.1), signMat, 0, 1.85, 0);
+      part(new THREE.BoxGeometry(2.8, 2.1, 0.06), steel, 0, 1.85, -0.04);
+      for (const x of [-1, 1]) part(new THREE.BoxGeometry(0.09, 0.8, 0.09), steel, x, 0.4, -0.04);
+      post.position.copy(at(s, side, 0)); post.rotation.y = Math.atan2(-p.tx, p.ty);
+      this.scene.add(post);
     }
   }
 

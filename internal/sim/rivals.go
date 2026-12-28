@@ -31,6 +31,9 @@ type RivalView struct {
 	RPM      float64 `json:"rpm"`
 	Throttle float64 `json:"throttle"`
 	Brake    float64 `json:"brake"`
+	Z        float64 `json:"z"`
+	Clear    float64 `json:"clear"`
+	Pitch    float64 `json:"pitch"`
 }
 
 const (
@@ -97,6 +100,7 @@ func (r *Race) stepRivals(dt float64) {
 		}
 		v.hint = pr.Idx
 		v.Car.Lateral = pr.Lateral
+		v.Car.rise(dt, t, pr)
 		d := pr.S - v.prevS
 		switch {
 		case d < -t.Length/2:
@@ -134,7 +138,7 @@ func (r *Race) rivalViews() []RivalView {
 	out := make([]RivalView, 0, len(r.Rivals))
 	for _, v := range r.Rivals {
 		c := v.Car
-		out = append(out, RivalView{ID: v.ID, X: c.Pos.X, Y: c.Pos.Y, Heading: c.Heading, Speed: c.Speed(), Delta: c.Delta, Gear: c.Gear, RPM: c.RPM, Throttle: c.Throttle, Brake: c.Brake})
+		out = append(out, RivalView{ID: v.ID, X: c.Pos.X, Y: c.Pos.Y, Heading: c.Heading, Speed: c.Speed(), Delta: c.Delta, Gear: c.Gear, RPM: c.RPM, Throttle: c.Throttle, Brake: c.Brake, Z: c.Z, Clear: c.Clear, Pitch: c.Pitch})
 	}
 	return out
 }
@@ -180,6 +184,9 @@ func (r *Race) resolveContacts() float64 {
 	for i := 0; i < len(cars); i++ {
 		for j := i + 1; j < len(cars); j++ {
 			a, b := cars[i], cars[j]
+			if math.Abs(a.Z-b.Z) > clearOf {
+				continue // one is flying over the other
+			}
 			f := fromAngle(a.Heading)
 			rel := b.Pos.Sub(a.Pos)
 			dx, dy := rel.Dot(f), rel.Dot(f.Left())

@@ -29,6 +29,7 @@ smoke: web
 	node scripts/records-test.mjs
 	node scripts/notes-test.mjs
 	node scripts/boards-test.mjs
+	node scripts/jumps-test.mjs
 	node scripts/drops-test.mjs
 	node scripts/a11y-test.mjs
 	node scripts/focus-test.mjs

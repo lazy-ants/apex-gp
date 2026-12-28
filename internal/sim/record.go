@@ -13,6 +13,8 @@ type BestLap struct {
 	Time  float64   `json:"time"`
 	Trace []float64 `json:"trace"`
 	Poses []int32   `json:"poses"`
+	// Heights has one number a pose, the height over the road in centimetres. Laps saved before there were ramps have none.
+	Heights []int32 `json:"heights,omitempty"`
 }
 
 // BestLap returns the best valid lap of this race, if there is one.
@@ -23,6 +25,7 @@ func (r *Race) BestLap() (BestLap, bool) {
 	b := BestLap{Time: r.best, Trace: append([]float64(nil), r.bestTrace...), Poses: make([]int32, 0, 3*len(r.ghostPoses))}
 	for _, p := range r.ghostPoses {
 		b.Poses = append(b.Poses, int32(math.Round(float64(p.X)*100)), int32(math.Round(float64(p.Y)*100)), int32(math.Round(float64(p.H)*1000)))
+		b.Heights = append(b.Heights, int32(math.Round(float64(p.Z)*100)))
 	}
 	return b, true
 }
@@ -54,7 +57,10 @@ func (r *Race) LoadBestLap(b BestLap) error {
 	}
 	poses := make([]Pose, 0, len(b.Poses)/3)
 	for i := 0; i < len(b.Poses); i += 3 {
-		p := Pose{float32(b.Poses[i]) / 100, float32(b.Poses[i+1]) / 100, float32(b.Poses[i+2]) / 1000}
+		p := Pose{X: float32(b.Poses[i]) / 100, Y: float32(b.Poses[i+1]) / 100, H: float32(b.Poses[i+2]) / 1000}
+		if len(b.Heights) == len(b.Poses)/3 {
+			p.Z = float32(b.Heights[i/3]) / 100
+		}
 		if i%30 == 0 { // every tenth pose is enough to tell the right circuit from a wrong one
 			at := Vec{float64(p.X), float64(p.Y)}
 			if at.Sub(r.Track.Pts[nearest(r.Track, at.X, at.Y)]).Len() > r.Track.WallDist()+30 {

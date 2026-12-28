@@ -125,6 +125,13 @@ type Car struct {
 	Assist    bool    // traction control: cuts the power when the rear starts to slide
 	Stability bool    // helps a human driver: eases the brakes in a turn and steers into a big slide
 
+	Z        float64 // metres above the road's own level
+	Vz       float64 // m/s, upwards
+	Clear    float64 // metres between the wheels and the ground below
+	Pitch    float64 // rad, nose up
+	Airborne bool
+
+	air    float64 // seconds since the wheels left the ground
 	prevAx float64
 }
 
@@ -218,6 +225,10 @@ func (c *Car) sub(dt float64, in Controls, surf Surface) {
 	if c.DRSOpen {
 		drag *= p.DragDRS
 		down *= p.DownDRS
+	}
+	if c.Airborne {
+		c.glide(dt, drag)
+		return
 	}
 	extraDrag := 0.0
 	if surf != OnGrass && c.RoadGrip > 0 {

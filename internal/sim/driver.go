@@ -76,6 +76,10 @@ func (d *Driver) overtake(tr *Track, pr Proj, v float64) (lane, limit float64) {
 	return lane, limit
 }
 
+// yawDamping is how much steering angle the driver takes off for every rad/s the car turns more than
+// its line asks for.
+const yawDamping = 0.25
+
 // rollOutDecel is how fast a capped driver lowers its speed limit, m/s per second.
 const rollOutDecel = 4.0
 
@@ -115,7 +119,12 @@ func (d *Driver) Drive(tr *Track, c *Car) Controls {
 	alpha := math.Atan2(fwd.Cross(to), fwd.Dot(to))
 	L := c.P.A + c.P.B
 	delta := math.Atan(2 * L * math.Sin(alpha) / math.Max(to.Len(), 1))
+	// Catch the swing of a heavy car: without this it weaves down the straights ever wider.
+	delta -= yawDamping * (c.Yaw - 2*v*math.Sin(alpha)/math.Max(to.Len(), 1))
 	steer := clamp(delta/c.P.steerLimit(math.Max(v, 5))*1.1, -1, 1)
+	if c.Airborne { // nothing to steer with: land on straight wheels, pointing the way the car flies
+		steer = clamp(math.Atan2(c.Vy, math.Max(c.Vx, 1))/c.P.steerLimit(math.Max(v, 5)), -1, 1)
+	}
 
 	// Speed: the plan holds the fastest speed for every point of the lap, with
 	// the braking zones worked back from each bend.

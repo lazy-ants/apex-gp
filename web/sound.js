@@ -552,6 +552,7 @@ export class Sound {
       case "go": this.tone(990, 0.5, "square", 0.1); this.tone(1320, 0.4, "triangle", 0.06); break;
       case "jump": this.tone(180, 0.6, "sawtooth", 0.12); break;
       case "wall": this.burst(0.5, 160, Math.min(0.9, 0.2 + e.value / 40)); this.tone(70, 0.4, "sine", 0.3); break;
+      case "land": this.burst(0.28, 110, Math.min(0.8, 0.25 + e.value * 0.35)); this.tone(62, 0.22, "sine", 0.22); break;
       case "cut": this.tone(240, 0.35, "square", 0.08); break;
       case "sector": this.tone(1175, 0.16, "sine", 0.1); break;
       case "lap": [880, 1109, 1319].forEach((f, i) => this.tone(f, 0.25, "triangle", 0.1, i * 0.08)); break;

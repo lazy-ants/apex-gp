@@ -14,6 +14,8 @@ type Circuit struct {
 	Gravel    bool // a loose surface: the road has less grip than tarmac
 	ctrl      []Vec
 	scale     float64
+	// Ramps, each on a straight long enough to fly, land and still brake for the bend after it.
+	jumps []Jump
 }
 
 // Circuits lists the tracks in menu order.
@@ -27,6 +29,7 @@ func (c Circuit) Build() *Track {
 	}
 	t := newTrack(pts, c.HalfWidth, 4)
 	t.Grip = 1
+	t.Jumps = c.jumps
 	if c.Gravel {
 		t.Gravel, t.Grip = true, GravelGrip
 	}
@@ -52,6 +55,7 @@ var circuits = []Circuit{
 		// Clockwise: a very long start straight, a chicane, a fast right sweep,
 		// a second chicane, two right handers, a long straight, a three-part
 		// chicane and a big right-hand final corner.
+		jumps: []Jump{{500, 18, 0.8}, {2500, 18, 0.8}, {4330, 18, 0.8}},
 		ctrl: []Vec{
 			{0, 0}, {500, 0}, {1000, 0}, {1300, 0},
 			{1380, -40}, {1450, -75}, {1530, -70}, {1640, -100},
@@ -70,6 +74,7 @@ var circuits = []Circuit{
 		// Clockwise: a hairpin right after the line, a plunge through a
 		// left-right compression, a very long straight, a chicane, a hairpin,
 		// a double-apex left, a long run back and a fast left-hand kink.
+		jumps: []Jump{{1500, 18, 0.8}, {3370, 18, 0.8}, {4500, 18, 0.8}},
 		ctrl: []Vec{
 			{0, 0}, {250, 0}, {370, -5},
 			{450, -45}, {455, -125}, {400, -175}, {320, -190},
@@ -90,6 +95,7 @@ var circuits = []Circuit{
 		// Counter-clockwise: an S after the main straight, a left curve into a
 		// long return straight, a downhill left, a run of left handers with a
 		// hairpin, and a quick right-hand return to the line.
+		jumps: []Jump{{320, 18, 0.8}, {1700, 18, 0.8}, {2640, 18, 0.8}},
 		ctrl: []Vec{
 			{0, 0}, {320, 0}, {640, 0},
 			{720, 25}, {770, 80}, {830, 105},
@@ -104,6 +110,7 @@ var circuits = []Circuit{
 	},
 	{
 		ID: "apex", Name: "Apex Park", Inspired: "", HalfWidth: 7.5, scale: 1.45,
+		jumps: []Jump{{130, 18, 0.8}, {3440, 18, 0.8}},
 		ctrl: []Vec{
 			{250, 0}, {520, 0}, {690, 10}, {790, 70}, {825, 160}, {800, 255},
 			{730, 320}, {640, 335}, {560, 310}, {490, 345}, {420, 400}, {330, 420},
@@ -114,6 +121,7 @@ var circuits = []Circuit{
 	{
 		// A narrow gravel stage through a pine forest: not copied from anywhere.
 		ID: "pine", Name: "Pine Stage", HalfWidth: 4.2, Gravel: true, scale: 1,
+		jumps: []Jump{{130, 14, 0.6}},
 		ctrl: []Vec{
 			{0, 0}, {160, 0}, {320, -10}, {440, -60}, {500, -150}, {490, -270},
 			{420, -345}, {320, -365}, {255, -440}, {265, -545}, {335, -625},

@@ -14,6 +14,7 @@ type Track struct {
 	Step      float64
 	Gravel    bool    // a loose surface
 	Grip      float64 // the road's share of tarmac grip: 1 on tarmac
+	Jumps     []Jump
 }
 
 const (

@@ -240,14 +240,15 @@ function syncRivals() {
     return model;
   });
 }
+let camLift = 0; // how far a jump has raised the camera
 function updateRivals(a, dt) {
   const list = cur.rivals || [], was = prev.rivals || [];
   rivalModels.forEach((model, i) => {
     const q = list[i]; if (!q) return;
     const p = was[i] || q, x = p.x + (q.x - p.x) * a, y = p.y + (q.y - p.y) * a;
     const pos = toScene(x, y, 0);
-    model.root.position.set(pos.x, 0, pos.z);
-    model.update({ heading: p.h + wrap(q.h - p.h) * a, accX: 0, accY: 0, surface: 0, speed: q.speed, vx: q.speed, delta: q.delta, brake: q.brake }, dt);
+    model.root.position.set(pos.x, p.z + (q.z - p.z) * a, pos.z);
+    model.update({ clear: q.clear, pitch: q.pitch, heading: p.h + wrap(q.h - p.h) * a, accX: 0, accY: 0, surface: 0, speed: q.speed, vx: q.speed, delta: q.delta, brake: q.brake }, dt);
   });
 }
 
@@ -683,12 +684,13 @@ function updateCamera(dt, c, alpha) {
     camHeading += wrap(c.heading + clamp(c.vy / Math.max(c.vx, 20), -0.3, 0.3) * 0.6 - camHeading) * (1 - Math.exp(-dt * 6.5));
     const cf = new THREE.Vector3(Math.cos(camHeading), 0, -Math.sin(camHeading));
     const far = camMode === 1;
+    camLift += (c.z * 0.8 - camLift) * (1 - Math.exp(-dt * 6)); // the camera goes up with the car, a little behind it
     const dist = (far ? 11 : 5.6) + speedK * (far ? 2.5 : 1.6);
     const h = (far ? 4.2 : 1.9) + speedK * 0.4;
-    const target = pos.clone().addScaledVector(cf, -dist); target.y = h;
+    const target = pos.clone().addScaledVector(cf, -dist); target.y = h + camLift;
     camera.position.lerp(target, 1 - Math.exp(-dt * 14));
     camera.up.set(0, 1, 0);
-    const look = pos.clone().addScaledVector(fwd, far ? 9 : 7.5); look.y = far ? 0.8 : 1.0;
+    const look = pos.clone().addScaledVector(fwd, far ? 9 : 7.5); look.y = (far ? 0.8 : 1.0) + camLift;
     camera.lookAt(look);
     if (far) fov -= 6;
   }
@@ -712,6 +714,7 @@ function emitEffects(dt, c) {
   const smoke = clamp((slip - 0.1) * 6, 0, 1) * Math.min(c.speed / 30, 1);
   for (let i = 0; i < 4; i++) {
     const rear = i >= 2;
+    if (c.z > 0.03) { fx.skids.lift(i); smokeAcc[i] = 0; continue; } // on a ramp or in the air
     let amount = smoke * (rear ? 1 : 0.7) + (rear ? c.spin * 0.8 : c.lock * 0.9);
     const dust = c.surface === 2 && c.speed > 8;
     if (dust) amount = Math.max(amount, clamp(c.speed / 60, 0.2, 1) * 0.8);
@@ -731,7 +734,7 @@ function emitEffects(dt, c) {
   // A flame from the exhaust when the driver lifts.
   const lift = performance.now() - fullThrottleAt < 300 && c.throttle < 0.25 && c.rpm > 5500 && c.speed > 35 && !carInfo().electric;
   if (lift) { car.flame.visible = true; car.flameT = 0.09; }
-  if (car.flameT > 0) { car.flameT -= dt; fx.flame(pos.x - f.x * 2.75, 0.4, pos.z - f.z * 2.75, vel.x, vel.z); if (car.flameT <= 0) car.flame.visible = false; }
+  if (car.flameT > 0) { car.flameT -= dt; fx.flame(pos.x - f.x * 2.75, 0.4 + c.z, pos.z - f.z * 2.75, vel.x, vel.z); if (car.flameT <= 0) car.flame.visible = false; }
   if (c.throttle > 0.6) fullThrottleAt = performance.now();
   prevThrottle = c.throttle;
   // Tail lights and brake discs glow harder in the dusk.
@@ -747,6 +750,11 @@ function handle(e, c) {
   switch (e.kind) {
     case "go": message("LIGHTS OUT", "lights", 1400); break;
     case "jump": message("JUMP START  +5s", "bad", 2600); break;
+    case "land":
+      shake = Math.max(shake, Math.min(0.7, e.value * 0.5));
+      message(`AIR  ${e.value.toFixed(1)} s`, "good", 1300);
+      if (world) { const p = toScene(c.x, c.y, 0); for (let i = 0; i < 10; i++) fx.tyreSmoke(p.x + (Math.random() - 0.5) * 3, 0.3, p.z + (Math.random() - 0.5) * 3, 0, 0, 0.8, !!tv.gravel); fx.sparks(p.x, 0.08, p.z, 0, 0, 10, 0.8); }
+      break;
     case "bump": shake = Math.min(0.6, e.value / 40); if (world) { const p = toScene(c.x, c.y, 0); fx.sparks(p.x, 0.5, p.z, 0, 0, 8, 0.8); }; break;
     case "wall": shake = Math.min(1, e.value / 35); if (world) { const p = toScene(c.x, c.y, 0); fx.sparks(p.x, 0.5, p.z, 0, 0, 30, 1.5); }; break;
     case "drift": message(`DRIFT  +${e.value}`, "good", 1800); break;
@@ -926,14 +934,14 @@ function frame(now) {
   const c = lerpCar(prev.car, cur.car, a);
   car.update(c, dt);
   const pos = toScene(c.x, c.y, 0);
-  car.root.position.set(pos.x, 0, pos.z);
+  car.root.position.set(pos.x, c.z, pos.z);
   world.setLights(cur.lights);
   world.follow(pos);
   updateRivals(a, dt);
   if (cur.ghost) {
     const gp = toScene(cur.ghost.x, cur.ghost.y, 0);
     ghost.root.visible = ghostVisible(gp.x, gp.z, pos.x, pos.z); // hidden while it would clip through the car
-    ghost.root.position.set(gp.x, 0, gp.z); ghost.root.rotation.y = cur.ghost.h;
+    ghost.root.position.set(gp.x, cur.ghost.z || 0, gp.z); ghost.root.rotation.y = cur.ghost.h;
   } else ghost.root.visible = false;
   if (active) emitEffects(dt, c);
   if (!paused) fx.update(dt);
@@ -942,7 +950,7 @@ function frame(now) {
   // while racing; the car is the point of focus.
   const cinematic = !started || cur.phase === "ready" || paused || !$("results").hidden;
   dofNow += ((cinematic ? 0.011 : 0.0016) - dofNow) * (1 - Math.exp(-dt * 3));
-  focusPoint.set(pos.x, 0.7, pos.z).project(camera);
+  focusPoint.set(pos.x, 0.7 + c.z, pos.z).project(camera);
   fx.rain.update(camera.position, now / 1000, !!world.rainOn, world.nightMode);
   menuTick ^= 1; // the hint of depth of field while racing is not worth sixteen more taps per pixel, so it is off below 0.004
   if (started || paused || menuTick) post.render(studioOn ? studio : world.scene, camera, { speed: c.speed * motion.speedBlur, time: now / 1000, dof: post.useFx && !studioOn && dofNow > 0.004 ? dofNow : 0, focus: [focusPoint.x * 0.5 + 0.5, focusPoint.y * 0.5 + 0.5], focusR: cinematic ? 0.14 : 0.3 });
@@ -976,6 +984,7 @@ function lerpCar(p, q, a) {
   const o = { ...q };
   o.x = p.x + (q.x - p.x) * a; o.y = p.y + (q.y - p.y) * a;
   o.heading = p.heading + wrap(q.heading - p.heading) * a;
+  for (const k of ["z", "clear", "pitch"]) o[k] = p[k] + (q[k] - p[k]) * a;
   return o;
 }
 boot().catch(err => { console.error(err); $("go").textContent = "Could not load the game"; });

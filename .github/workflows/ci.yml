@@ -31,6 +31,8 @@ jobs:
         run: node scripts/notes-test.mjs
       - name: Test the braking boards
         run: node scripts/boards-test.mjs
+      - name: The ramps have the shape the simulation drives over
+        run: node scripts/jumps-test.mjs
       - name: Lens drops test
         run: node scripts/drops-test.mjs
       - name: Accessibility test
