@@ -7,7 +7,7 @@ import { Sound } from "./sound.js";
 import { Post } from "./post.js";
 import { Drops } from "./drops.js";
 import { keyName, HeldKeys } from "./keys.js";
-import { focusTarget, tabWithin, ANY } from "./focus.js";
+import { focusTarget, tabWithin, pressesButton, ANY } from "./focus.js";
 import { motionScale } from "./motion.js";
 import { standingsRows } from "./standings.js";
 import { simActive } from "./loop.js";
@@ -524,7 +524,8 @@ function pollGamepadMenu() {
 }
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return; // browser shortcuts such as Cmd+F or Cmd+L are not game keys
-  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+  const onButton = pressesButton(document.activeElement);
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) || (e.key === " " && !onButton)) e.preventDefault();
   if (e.key === "Tab") { // inside an open dialog the focus stays in it
     const open = [...document.querySelectorAll(".overlay")].find(o => !o.hidden);
     if (open) {
@@ -553,7 +554,7 @@ addEventListener("keydown", e => {
   keys.press(e);
   if (e.repeat) return;
   const k = keyName(e);
-  if (e.key === "Enter" && paused) resume();
+  if (e.key === "Enter" && paused && !onButton) resume();
   else if (k === "r") restart();
   else if (k === "c") camMode = (camMode + 1) % 2;
   else if (!world || !car) return;

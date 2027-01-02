@@ -26,3 +26,14 @@ console.log("focus test passed");
   assert.equal(tabWithin([], a, false), null, "no buttons, nothing to do");
   console.log("tab test passed");
 }
+
+// Enter and Space press the focused button of an open dialog, and nothing else.
+{
+  const { pressesButton } = await import("../web/focus.js");
+  const el = (tagName, inDialog) => ({ tagName, closest: sel => (sel === ".overlay:not([hidden])" && inDialog ? {} : null) });
+  assert.equal(pressesButton(el("BUTTON", true)), true);
+  assert.equal(pressesButton(el("BUTTON", false)), false, "a button outside an open dialog leaves Space to the brake");
+  assert.equal(pressesButton(el("BODY", true)), false);
+  assert.equal(pressesButton(null), false);
+  console.log("button keys test passed");
+}
