@@ -216,6 +216,7 @@ function applyWeather() {
   sound.setRain(wet);
 }
 function newRaceNow() {
+  choicesChanged = false; // this race already has the chosen track and car
   seed = Math.floor(Math.random() * 2 ** 32);
   window.newRace(seed, settings.laps, settings.track, settings.car, settings.rivals, settings.pace);
   applyWeather();
@@ -590,7 +591,7 @@ muteBtn.textContent = sound.muted ? "🔇" : "🔊";
 // ---- pause, full screen and landscape ----------------------------------------------
 function pause() { if (!running || paused) return; refreshChoices(); paused = true; for (const k in pad) pad[k] = false; keys.clear(); $("pause").hidden = false; }
 function resume() {
-  if (choicesChanged) { choicesChanged = false; restart(); return; }
+  if (choicesChanged) { restart(); return; }
   paused = false; $("pause").hidden = true; last = performance.now(); sound.start(); }
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 addEventListener("blur", pause);
@@ -618,7 +619,7 @@ $("go").onclick = () => wizardPress("Enter");
 $("again").onclick = restart;
 // Back to the start screen to change track, car or settings. The record's ghost is reloaded with the new race.
 function toMenu() {
-  clearTimeout(finishTimer); choicesChanged = false;
+  clearTimeout(finishTimer);
   $("pause").hidden = true; $("results").hidden = true; $("hud").hidden = true; $("menu").hidden = false;
   started = false; running = false; paused = false;
   for (const k in pad) pad[k] = false; keys.clear();
