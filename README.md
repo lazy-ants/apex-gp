@@ -48,6 +48,8 @@ There are no track-limit rules: every lap counts, whether or not you touched the
 | Sound, full screen | M, F | buttons |
 | Back to the menu (change track, car, settings) | P, then "Back to the menu" | ⏸, then "Back to the menu" |
 
+The letter keys work by their place on the keyboard on layouts without Latin letters, such as Cyrillic (`scripts/keys-test.mjs`).
+
 On a gamepad: left stick steers, right trigger is the throttle, left trigger or A brakes, B is the handbrake, Start pauses and resumes.
 
 A game pad works too. On a phone the game wants landscape orientation.

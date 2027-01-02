@@ -39,6 +39,8 @@ jobs:
         run: node scripts/a11y-test.mjs
       - name: Dialog focus test
         run: node scripts/focus-test.mjs
+      - name: Keyboard test
+        run: node scripts/keys-test.mjs
       - name: Reduced motion test
         run: node scripts/motion-test.mjs
       - name: Results table test

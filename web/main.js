@@ -6,6 +6,7 @@ import { Effects } from "./fx.js";
 import { Sound } from "./sound.js";
 import { Post } from "./post.js";
 import { Drops } from "./drops.js";
+import { keyName, HeldKeys } from "./keys.js";
 import { focusTarget, tabWithin, ANY } from "./focus.js";
 import { motionScale } from "./motion.js";
 import { standingsRows } from "./standings.js";
@@ -130,7 +131,7 @@ let miniBounds = null;
 const sound = new Sound();
 let cur = null, prev = null, running = false, paused = false, started = false;
 let seed = 1;
-const keys = new Set();
+const keys = new HeldKeys();
 const pad = { left: false, right: false, gas: false, brake: false, hb: false };
 let camMode = 0, camHeading = 0, camPos = new THREE.Vector3(), shake = 0, introT = 0, msgTimer = 0;
 let lapTimes = [], bestEver = 0;
@@ -489,19 +490,16 @@ function restart() {
   $("hud").hidden = false;
 }
 
-// Letters are stored in lower case, so releasing Shift before a letter does not leave it stuck.
-function keyName(k) { return k.length === 1 ? k.toLowerCase() : k; }
-
 // ---- input -----------------------------------------------------------------------
 function readInput() {
   let steer = 0, thr = 0, brk = 0, hb = false, rev = false;
-  if (keys.has("ArrowLeft") || keys.has("a") || keys.has("A") || pad.left) steer += 1;
-  if (keys.has("ArrowRight") || keys.has("d") || keys.has("D") || pad.right) steer -= 1;
-  if (keys.has("ArrowUp") || keys.has("w") || keys.has("W") || pad.gas) thr = 1;
+  if (keys.has("ArrowLeft") || keys.has("a") || pad.left) steer += 1;
+  if (keys.has("ArrowRight") || keys.has("d") || pad.right) steer -= 1;
+  if (keys.has("ArrowUp") || keys.has("w") || pad.gas) thr = 1;
   if (keys.has("Shift") || keys.has("x") || pad.hb) hb = true;
   // The space bar only brakes. "Back" brakes and, once the car has stopped, reverses.
   if (keys.has(" ")) brk = 1;
-  if (keys.has("ArrowDown") || keys.has("s") || keys.has("S") || pad.brake) { brk = 1; rev = true; }
+  if (keys.has("ArrowDown") || keys.has("s") || pad.brake) { brk = 1; rev = true; }
   const gp = (navigator.getGamepads && [...navigator.getGamepads()].find(Boolean)) || null;
   if (gp) {
     const ax = gp.axes[0] || 0;
@@ -535,7 +533,6 @@ addEventListener("keydown", e => {
     }
     return;
   }
-  const kn = keyName(e.key);
   // On the start screen the keys walk through the steps. Enter is left to a focused chip or tab, which it presses.
   if (!started && !$("menu").hidden && circuitList.length) {
     const a = document.activeElement, free = !a || a === document.body || a.id === "go" || a.id === "stepBack";
@@ -553,9 +550,9 @@ addEventListener("keydown", e => {
       return;
     }
   }
-  if (e.repeat) { keys.add(kn); return; }
-  keys.add(kn);
-  const k = e.key.toLowerCase();
+  keys.press(e);
+  if (e.repeat) return;
+  const k = keyName(e);
   if (e.key === "Enter" && paused) resume();
   else if (k === "r") restart();
   else if (k === "c") camMode = (camMode + 1) % 2;
@@ -566,7 +563,7 @@ addEventListener("keydown", e => {
   else if (k === "f") toggleFull();
   else if (k === "p" || e.key === "Escape") { paused ? resume() : pause(); }
 });
-addEventListener("keyup", e => keys.delete(keyName(e.key)));
+addEventListener("keyup", e => keys.release(e));
 addEventListener("blur", () => keys.clear());
 function cycleTime() {
   const names = Object.keys(TIMES);
