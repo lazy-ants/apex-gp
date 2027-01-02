@@ -1,16 +1,16 @@
 # Apex GP
 
-A 3D track-day game that runs in the browser. A modern sports coupe, four circuits, one rule: beat your own ghost.
+A 3D track-day game that runs in the browser. Three cars, five circuits, one rule: beat your own ghost.
 
 **Play it:** https://lazy-ants.github.io/apex-gp/
 
 ![Apex GP at golden hour](docs/track-parco-reale.jpg)
 
-The car is invented. There are no real teams, drivers or brands, and the circuits carry made-up names. The physics is an arcade simulation: a 1500 kg, 400 kW mid-engined coupe with a six-speed gearbox that does 0 to 100 km/h in about four seconds and tops out near 310 km/h. It is not a licensed or calibrated model of any real car.
+The cars are invented. There are no real teams, drivers or brands, and the circuits carry made-up names. The physics is an arcade simulation: the default car is a 1450 kg, 385 kW rear-engined coupe with a seven-speed gearbox that does 0 to 100 km/h in about three seconds and tops out near 310 km/h. None of them is a licensed or calibrated model of any real car.
 
 ## Tracks
 
-Three circuits are drawn after real autodromes and a fourth is the original fictional one. The layouts are hand-drawn and simplified: the order of the corners, the long straights and the overall shape follow the real places, but exact radii, run-off and elevation do not. They are not survey data and not licensed.
+Three circuits are drawn after real autodromes; the original circuit and the gravel stage are fictional. The layouts are hand-drawn and simplified: the order of the corners, the long straights and the overall shape follow the real places, but exact radii, run-off and elevation do not. They are not survey data and not licensed.
 
 | Track | After | Length | Character |
 | --- | --- | --- | --- |
@@ -18,8 +18,9 @@ Three circuits are drawn after real autodromes and a fourth is the original fict
 | Forêt Rapide | Spa-Francorchamps | 6.6 km | A hairpin right after the line, a long straight, a hairpin and a double-apex left, a long run through the forest. |
 | Colina Verde | Interlagos | 4.5 km | Anti-clockwise, an S after the line, a long back straight and a run of left-handers. |
 | Apex Park | none | 3.7 km | The original circuit: a hairpin, a sweeping right and a chicane. |
+| Pine Stage | none | 2.8 km | A narrow gravel road through a forest, with about a fifth less grip than tarmac. |
 
-Pick the track in the menu, or open the page with `?track=spa` (`monza`, `spa`, `interlagos`, `apex`).
+Each visit starts on a random track. Pick another in the menu, or open the page with `?track=spa` (`monza`, `spa`, `interlagos`, `apex`, `pine`).
 
 | | | |
 | --- | --- | --- |
@@ -62,12 +63,12 @@ The rules live in Go (`internal/sim`) and run in the browser as WebAssembly. The
 - Tyres with a friction circle, load-sensitive cornering stiffness and weight transfer, so braking loads the front axle and acceleration loads the rear.
 - Downforce and drag grow with the square of speed. The coupe has a fixed rear wing; the open-wheel parameter set the first tests were written against is kept as a test extreme.
 - A steering help for the player: with the wheel turned the engine is held back so that the tyres keep most of their grip for the bend, and the yaw damping follows the turn the wheel asks for until the tail starts to slide.
-- A six-speed gearbox with shift points, engine revs and a traction control that can be assisted or not.
+- A gearbox with shift points (seven gears in the coupe, one speed in the electric cars), engine revs and a traction control that can be assisted or not.
 - Reverse: hold the back key (↓ or S) for a third of a second at a standstill and the car backs up (to 43 km/h). The space bar only brakes and never reverses. Releasing the key stops the car; the throttle brakes it first. The brake pedal always wins over the throttle.
 - A stability assist for the human driver: the brakes ease off while the wheel is turned, so braking in a corner still turns the car, and the front wheels steer into a big slide by themselves. The built-in driver does not use it.
 - Drifting: the handbrake takes most of the rear grip. A slide over about ten degrees at more than 36 km/h scores points, the multiplier grows every two seconds, and a straight spell or a wall ends it (a wall banks nothing).
 - Tyre wear: grip falls by up to a quarter over a long race.
-- Four closed Catmull-Rom circuits, from 3.7 to 6.6 km, with kerbs, run-off and barriers. The track is projected onto the car's position every step to give lateral offset, sector and lap.
+- Five closed Catmull-Rom circuits, from 2.8 to 6.6 km, with run-off and barriers, and kerbs on the four tarmac ones. The track is projected onto the car's position every step to give lateral offset, sector and lap.
 - Races are deterministic for a given seed and step size, which is what the tests rely on.
 - A built-in driver (pure pursuit plus a braking-limited speed plan) laps in about a minute. It paces the tests and powers a demo mode: open the page with `#autopilot` after the address.
 
@@ -97,7 +98,7 @@ make smoke    # checks the trimmed three.js bundle, then loads the built wasm in
 
 ## Tests
 
-The Go tests check the physics against things a driver would notice: 0 to 100 km/h and top speed for each of the four cars, braking distances, cornering grip, that the brakes ease off at the end of a stop, reverse gear, the stability assist, drifts and drift scoring, escaping from the grass, that the open-wheel test car still opens and closes its DRS at the right moments, saved records (and that damaged ones are refused), a fuzz test of random inputs in every car on every circuit, that the barrier stops the car, that lap and sector times add up, that leaving the track does not void a lap, that a wet road lengthens braking and the built-in driver still laps it, that the whole body of the car (not just its centre) stops at the barrier, and that races are repeatable. Every circuit is checked to be a closed loop with drivable corners and no stretch of road that comes within barrier distance of another, and the built-in driver must finish a valid lap on each. CI also builds the WebAssembly module, checks that the trimmed three.js has every class the page uses, and runs Node tests of the built game, of the synthesised engine loops and of the records.
+The Go tests check the physics against things a driver would notice: 0 to 100 km/h and top speed for every car, braking distances, cornering grip, that the brakes ease off at the end of a stop, reverse gear, the stability assist, drifts and drift scoring, escaping from the grass, that the open-wheel test car still opens and closes its DRS at the right moments, saved records (and that damaged ones are refused), a fuzz test of random inputs in every car on every circuit, that the barrier stops the car, that lap and sector times add up, that leaving the track does not void a lap, that a wet road lengthens braking and the built-in driver still laps it, that the whole body of the car (not just its centre) stops at the barrier, and that races are repeatable. Every circuit is checked to be a closed loop with drivable corners and no stretch of road that comes within barrier distance of another, and the built-in driver must finish a valid lap on each. CI also builds the WebAssembly module, checks that the trimmed three.js has every class the page uses, and runs Node tests of the built game, of the synthesised engine loops and of the records.
 
 ## Credits
 
